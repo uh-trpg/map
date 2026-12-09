@@ -311,6 +311,7 @@ const S = {
   view: {x:40, y:40, s:44},
   tool: "select", coneAngle: 90, floors: {}, areaSel: "", patterns: {}, patSel: ls("bm-pat")||"",
   sel: null, selTpl: null, preview: false,
+  arrows: {}, arrowDraft: null, selArrow: null,
   drag: null, draft: null, ruler: null, paint: null, tplDrag: null,
   peers: {}, saves: [], tab: "token", tokensReady:false,
 };
@@ -322,6 +323,9 @@ function patchToken(id, patch){ if(!S.tokens[id]) return; const n={...S.tokens[i
 function delToken(id){ delete S.tokens[id]; if (S.sel===id) S.sel=null; w(ref(`${R}/tokens/${id}`).remove()); visCache.key=null; draw(); }
 function putTemplate(id, data){ S.templates[id] = data; w(ref(`${R}/templates/${id}`).set(data)); draw(); }
 function delTemplate(id){ delete S.templates[id]; w(ref(`${R}/templates/${id}`).remove()); draw(); }
+function putArrow(id, data){ S.arrows[id]=data; w(ref(`${R}/arrows/${id}`).set(data)); draw(); }
+function delArrow(id){ delete S.arrows[id]; if (S.selArrow===id) S.selArrow=null; w(ref(`${R}/arrows/${id}`).remove()); draw(); }
+const canDeleteArrow = a => a && (S.isGM || a.ownerId===S.me);
 function patchCfg(patch){ S.cfg = {...S.cfg, ...patch}; visCache.key=null; w(ref(`${R}/cfg`).update(patch)); draw(); }
 function putCombat(c){ S.combat = c; w(ref(`${R}/combat`).set(c)); renderPanel(); updateHud(); draw(); }
 function removeFromCombat(tid){
@@ -604,6 +608,12 @@ function paint(){
   drawAreas(s, toks, hitCells);
   if (S.paint){ ctx.fillStyle = S.paint.mode==="shape" ? (S.paint.value?"rgba(120,220,140,.5)":"rgba(230,80,70,.5)") : S.paint.mode==="area" ? (S.paint.value?hexA((S.cfg.areas?.[S.areaSel]?.color)||"#7fb8ff",.45):"rgba(0,0,0,.4)") : S.paint.mode==="walls" ? (S.paint.value?"rgba(20,20,20,.6)":"rgba(255,255,255,.25)") : (S.paint.value?"rgba(255,230,140,.35)":"rgba(0,0,0,.45)");
     for (const k of S.paint.cells){ const [x,y]=k.split(",").map(Number); ctx.fillRect(x*s,y*s,s,s); } }
+  {
+    const arr=Object.entries(S.arrows).filter(([,a])=>arrowVisible(a));
+    for (const [id,a] of arr) drawArrow(a, s, {selected: S.selArrow===id});
+    if (S.arrowDraft) drawArrow(S.arrowDraft, s, {draft:true});
+    if (arr.length || S.arrowDraft) keepAnimating();
+  }
   if (S.drag && S.drag.moved){
     const t=S.tokens[S.drag.id]; if (t){ const f=FOOT[t.size]||1;
     lineLabel((S.drag.startX+f/2)*s,(S.drag.startY+f/2)*s,(S.drag.x+f/2)*s,(S.drag.y+f/2)*s, fmtM(gridDist(S.drag.x-S.drag.startX, S.drag.y-S.drag.startY))); }
@@ -629,6 +639,76 @@ const fxName = c => (FX_COLORS.find(([h])=>h===(c||"").toLowerCase())||[])[1] ||
 function fxSwatches(cur, act){ cur=(cur||"").toLowerCase();
   return `<div class="row fx-row">${FX_COLORS.map(([h,n])=>`<button type="button" class="btn fx${cur===h?" on":""}" data-${act}="${h}" aria-pressed="${cur===h}"><span class="fxdot" style="background:${h}"></span>${n}</button>`).join("")}<label class="btn fx" title="自訂顏色"><span class="fxdot" style="background:${FX_COLORS.some(([h])=>h===cur)?"conic-gradient(red,yellow,lime,cyan,blue,magenta,red)":esc(cur)}"></span>自訂<input type="color" data-${act}-in value="${esc(/^#[0-9a-f]{6}$/.test(cur)?cur:"#d9483b")}" style="position:absolute;opacity:0;width:1px;height:1px;pointer-events:none"></label></div>`; }
 function setTplColor(id,c){ const t=S.templates[id]; if (!t || !canDeleteTpl(t) || !/^#[0-9a-f]{6}$/i.test(c)) return; putTemplate(id,{...t,color:c.toLowerCase()}); renderPanel(); }
+/* ============ 指向箭頭 ============ */
+const REDUCE_MOTION = (()=>{ try{ return matchMedia("(prefers-reduced-motion: reduce)").matches; }catch{ return false; } })();
+function endPt(e){ // 回傳 {x,y,r}（格座標，r=棋子半徑）
+  if (e && e.tid){ const t=S.tokens[e.tid]; if(!t) return null; const p=tokPos(e.tid), f=FOOT[t.size]||1; return {x:p.x+f/2, y:p.y+f/2, r:f/2*0.86, tid:e.tid}; }
+  return e ? {x:e.x, y:e.y, r:0} : null;
+}
+function arrowGeom(a){
+  const A=endPt(a.from), B=endPt(a.to); if (!A||!B) return null;
+  const dx=B.x-A.x, dy=B.y-A.y, L=Math.hypot(dx,dy); if (L<0.3) return null;
+  const ux=dx/L, uy=dy/L;
+  // 弧形：往畫面上方拱起
+  let nx=-uy, ny=ux; if (ny>0 || (ny===0 && nx>0)) { nx=-nx; ny=-ny; }
+  const bend=Math.min(L*0.22, 3);
+  const P0={x:A.x+ux*(A.r+0.08), y:A.y+uy*(A.r+0.08)}, P2={x:B.x-ux*(B.r+0.12), y:B.y-uy*(B.r+0.12)};
+  const C={x:(P0.x+P2.x)/2+nx*bend, y:(P0.y+P2.y)/2+ny*bend};
+  return {P0,C,P2,A,B};
+}
+const bz=(g,t)=>{ const u=1-t; return {x:u*u*g.P0.x+2*u*t*g.C.x+t*t*g.P2.x, y:u*u*g.P0.y+2*u*t*g.C.y+t*t*g.P2.y}; };
+const bzD=(g,t)=>{ const x=2*(1-t)*(g.C.x-g.P0.x)+2*t*(g.P2.x-g.C.x), y=2*(1-t)*(g.C.y-g.P0.y)+2*t*(g.P2.y-g.C.y), l=Math.hypot(x,y)||1; return {x:x/l,y:y/l}; };
+function arrowVisible(a){
+  for (const e of [a.from,a.to]) if (e && e.tid){ const t=S.tokens[e.tid]; if (!t || !tokenSeen(t)) return false; }
+  return true;
+}
+function drawArrow(a, s, opt={}){
+  const g=arrowGeom(a); if(!g) return;
+  const col=a.color||"#e0603a", N=28, s0=Math.max(4, s*0.1), s1=Math.max(10, s*0.26);
+  const headLen=Math.max(22, s*0.62), headW=Math.max(20, s*0.55);
+  // 箭身終點要留給箭頭
+  const totalPx=(()=>{ let l=0,p=bz(g,0); for(let i=1;i<=N;i++){ const q=bz(g,i/N); l+=Math.hypot(q.x-p.x,q.y-p.y); p=q; } return l*s; })();
+  const tEnd=Math.max(0.05, 1-headLen/Math.max(totalPx,1));
+  const L=[],Rr=[];
+  for (let i=0;i<=N;i++){ const t=i/N*tEnd, p=bz(g,t), d=bzD(g,t), w=(s0+(s1-s0)*(i/N))/2;
+    L.push([p.x*s - d.y*w, p.y*s + d.x*w]); Rr.push([p.x*s + d.y*w, p.y*s - d.x*w]); }
+  const tip=bz(g,1), dt=bzD(g,1), base=bz(g,tEnd), tx=tip.x*s, ty=tip.y*s, bx=base.x*s, by=base.y*s;
+  const path=()=>{ ctx.beginPath(); ctx.moveTo(...L[0]); for (const p of L) ctx.lineTo(...p);
+    ctx.lineTo(bx - dt.y*headW/2, by + dt.x*headW/2); ctx.lineTo(tx,ty); ctx.lineTo(bx + dt.y*headW/2, by - dt.x*headW/2);
+    for (let i=Rr.length-1;i>=0;i--) ctx.lineTo(...Rr[i]); ctx.closePath(); };
+  // 外光暈
+  ctx.save();
+  ctx.shadowColor=hexA(col,.9); ctx.shadowBlur=opt.selected?18:10;
+  const gr=ctx.createLinearGradient(g.P0.x*s,g.P0.y*s,tx,ty); gr.addColorStop(0,hexA(col,.25)); gr.addColorStop(.6,hexA(col,.85)); gr.addColorStop(1,col);
+  path(); ctx.fillStyle=gr; ctx.globalAlpha=opt.draft?.75:1; ctx.fill();
+  ctx.restore();
+  path(); ctx.lineWidth=opt.selected?2.5:1.5; ctx.strokeStyle=opt.selected?"#fff":"rgba(10,14,14,.75)"; ctx.setLineDash(opt.draft?[5,4]:[]); ctx.stroke(); ctx.setLineDash([]);
+  // 流動光點
+  const ph = REDUCE_MOTION ? 0.35 : (performance.now()/900)%1;
+  ctx.fillStyle="rgba(255,255,255,.9)";
+  for (let k=0;k<3;k++){ const t=((ph+k/3)%1)*tEnd, p=bz(g,t), d=bzD(g,t), w=(s0+(s1-s0)*(t/tEnd))*0.36;
+    ctx.beginPath(); ctx.moveTo(p.x*s+d.x*w*1.6, p.y*s+d.y*w*1.6); ctx.lineTo(p.x*s-d.x*w - d.y*w*1.3, p.y*s-d.y*w + d.x*w*1.3); ctx.lineTo(p.x*s-d.x*w + d.y*w*1.3, p.y*s-d.y*w - d.x*w*1.3); ctx.closePath(); ctx.fill(); }
+  // 目標標記（指向空格時）
+  if (!g.B.tid){ const r=Math.max(7,s*0.28)*(REDUCE_MOTION?1:1+0.12*Math.sin(performance.now()/180)); ctx.strokeStyle=col; ctx.lineWidth=2; ctx.beginPath(); ctx.arc(g.B.x*s,g.B.y*s,r,0,7); ctx.stroke(); ctx.beginPath(); ctx.arc(g.B.x*s,g.B.y*s,r*0.35,0,7); ctx.fillStyle=col; ctx.fill(); }
+  else { ctx.strokeStyle=hexA(col,.9); ctx.lineWidth=3; const r=g.B.r*s+5+(REDUCE_MOTION?0:2*Math.sin(performance.now()/180)); ctx.beginPath(); ctx.arc(g.B.x*s,g.B.y*s,r,0,7); ctx.stroke(); }
+  if (opt.selected || opt.draft || a.label){
+    const m=bz(g,0.5), dist=fmtM(gridDist(Math.round(g.B.x-g.A.x), Math.round(g.B.y-g.A.y)));
+    pill(m.x*s, m.y*s-16, a.label ? (opt.selected||opt.draft ? `${a.label}・${dist}` : a.label) : dist);
+  }
+}
+function hitArrow(wx,wy){
+  const ids=Object.keys(S.arrows).reverse();
+  for (const id of ids){ const a=S.arrows[id]; if (!arrowVisible(a)) continue; const g=arrowGeom(a); if(!g) continue;
+    for (let i=0;i<=24;i++){ const p=bz(g,i/24); if (Math.hypot((p.x-wx)*S.view.s,(p.y-wy)*S.view.s) <= 16) return id; } }
+  return null;
+}
+function arrowEndAt(wx,wy,exclude){
+  const tid=hitToken(wx,wy);
+  if (tid && tid!==exclude) return {tid};
+  return {x:Math.floor(wx)+.5, y:Math.floor(wy)+.5};
+}
+let animT=0;
+function keepAnimating(){ if (REDUCE_MOTION || animT) return; animT=setTimeout(()=>{ animT=0; draw(); }, 33); }
 function hexA(hex,a){ const m=/^#?([0-9a-f]{6})$/i.exec(hex||""); if(!m) return `rgba(224,96,58,${a})`; const n=parseInt(m[1],16); return `rgba(${n>>16},${(n>>8)&255},${n&255},${a})`; }
 function roundRect(x,y,w,h,r){ ctx.beginPath(); ctx.moveTo(x+r,y); ctx.arcTo(x+w,y,x+w,y+h,r); ctx.arcTo(x+w,y+h,x,y+h,r); ctx.arcTo(x,y+h,x,y,r); ctx.arcTo(x,y,x+w,y,r); ctx.closePath(); }
 function pill(x,y,text){
@@ -714,17 +794,24 @@ cv.addEventListener("pointerdown", e => {
     }
     const id=hitToken(wx,wy);
     if (id){
-      const wasSel=S.sel===id; S.sel=id; S.selTpl=null; S.movePrev=null; const t=S.tokens[id];
+      const wasSel=S.sel===id; S.sel=id; S.selTpl=null; S.selArrow=null; S.movePrev=null; const t=S.tokens[id];
       if (canControl(t)){ S.drag={id,ox:wx-t.x,oy:wy-t.y,x:t.x,y:t.y,startX:t.x,startY:t.y,moved:false,px:e.offsetX,py:e.offsetY,wasSel}; gesture={type:"drag"}; }
       else { gesture=panG(e); gesture.tapDeselect=wasSel; gesture.tap=true; }
       renderPanel(); draw(); return;
     }
     const selT=S.sel && S.tokens[S.sel];
     if (selT && canControl(selT)){ gesture={...panG(e),tap:true,moveTo:[wx,wy]}; return; }
-    const tid=hitTemplate(wx,wy); S.sel=null; S.selTpl=tid||null; renderPanel(); draw();
+    const aid=hitArrow(wx,wy);
+    if (aid){ S.sel=null; S.selTpl=null; S.movePrev=null; S.selArrow = S.selArrow===aid ? null : aid; renderPanel(); draw(); gesture=panG(e); return; }
+    const tid=hitTemplate(wx,wy); S.sel=null; S.selArrow=null; S.selTpl=tid||null; renderPanel(); draw();
     gesture=panG(e); return;
   }
   if (tool==="ruler"){ const x=Math.floor(wx), y=Math.floor(wy); S.ruler={x0:x,y0:y,x1:x,y1:y}; gesture={type:"ruler"}; draw(); return; }
+  if (tool==="arrow"){
+    const from=arrowEndAt(wx,wy,null);
+    S.arrowDraft={from, to:{...(from.tid?{x:wx,y:wy}:from)}, color:myColor()};
+    gesture={type:"arrow", sx:wx, sy:wy, moved:false}; draw(); return;
+  }
   if (tool==="pat"){
     const pt=S.patterns[S.patSel]; if (!pt){ openPatPanel(); gesture=panG(e); return; }
     const tk=hitToken(wx,wy), tt=tk&&S.tokens[tk], f=tt?(FOOT[tt.size]||1):1;
@@ -770,6 +857,11 @@ cv.addEventListener("pointermove", e => {
   }
   if (gesture.type==="bgmove" && S.bgDraft){ const g=gesture.b; S.bgDraft={...g, bgX:r2(g.bgX+wx-gesture.sx), bgY:r2(g.bgY+wy-gesture.sy)}; draw(); return; }
   if (gesture.type==="ruler"){ S.ruler.x1=Math.floor(wx); S.ruler.y1=Math.floor(wy); draw(); return; }
+  if (gesture.type==="arrow" && S.arrowDraft){
+    if (Math.hypot(wx-gesture.sx, wy-gesture.sy) > 0.4) gesture.moved=true;
+    S.arrowDraft.to = arrowEndAt(wx,wy, S.arrowDraft.from.tid);
+    draw(); return;
+  }
   if (gesture.type==="tplmove"){
     if (!gesture.moved && Math.hypot(e.offsetX-gesture.px,e.offsetY-gesture.py)<6) return;
     gesture.moved=true;
@@ -827,6 +919,12 @@ function endPointer(e){
     else { const id=uid(); putTemplate(id,{...normT(t), ownerId:S.me, at:Date.now()}); S.selTpl=id; S.sel=null; S.tool="select"; renderTools(); renderPanel();
       toast("已切回選取：拖曳可移動，拖白點可旋轉，拖到棋子上停 3 秒可綁定"); }
   }
+  if (gesture.type==="arrow" && S.arrowDraft){
+    const a=S.arrowDraft; S.arrowDraft=null;
+    const g=gesture.moved && arrowGeom(a);
+    if (!g) toast("按住起點拖到目標，畫出箭頭");
+    else { const id=uid(); putArrow(id,{from:a.from, to:a.to, color:a.color, ownerId:S.me, ownerName:S.myName||"", at:Date.now()}); S.selArrow=id; S.sel=null; S.selTpl=null; S.movePrev=null; renderPanel(); }
+  }
   if (gesture.type==="tplmove" || gesture.type==="tplrot"){
     clearInterval(holdTimer);
     const td=S.tplDrag; S.tplDrag=null; const st=S.templates[gesture.id];
@@ -859,15 +957,15 @@ function endPointer(e){
 function movePrev(){ const mp=S.movePrev, t=mp&&S.sel===mp.id&&S.tokens[mp.id]; if (!t || !canControl(t)) return null; return mp; }
 function doMovePrev(){ const mp=movePrev(); S.movePrev=null; if (!mp) return; const t=S.tokens[mp.id];
   if (mp.x!==t.x || mp.y!==t.y){ const dist=gridDist(mp.x-t.x,mp.y-t.y); patchToken(mp.id,{x:mp.x,y:mp.y}); toast(`移動 ${fmtM(dist)}`); } draw(); }
-function clearSel(){ S.sel=null; S.selTpl=null; S.movePrev=null; renderPanel(); draw(); }
-function cancelGesture(){ S.bgDraft=null; if (S.drag){ S.drag=null; sendDrag(null); } clearInterval(holdTimer); S.tplDrag=null; S.draft=null; S.paint=null; gesture=null; }
+function clearSel(){ S.sel=null; S.selTpl=null; S.selArrow=null; S.movePrev=null; renderPanel(); draw(); }
+function cancelGesture(){ S.bgDraft=null; if (S.drag){ S.drag=null; sendDrag(null); } clearInterval(holdTimer); S.tplDrag=null; S.draft=null; S.arrowDraft=null; S.paint=null; gesture=null; }
 function unbindTpl(id){ const st=S.templates[id]; if(!st) return; let g=normT(st); const [bx,by]=bindShift(g); g=shiftT(g,bx,by); delete g.bind; putTemplate(id,g); toast("已解除綁定"); renderPanel(); }
 function addDefaultPCs(){
   const n=Object.values(S.tokens).filter(t=>/^角色\d+$/.test(t.name||"")).length+1;
   const free=[]; for (const [id,t] of Object.entries(defaultPCs(n))){ let y=2; while (y<S.cfg.rows-1 && Object.values(S.tokens).some(o=>Math.abs(o.x-t.x)<1&&Math.abs(o.y-y)<1)) y++; putToken(id,{...t,y:Math.min(y,S.cfg.rows-1),x:Math.min(t.x,S.cfg.cols-1)}); free.push(id); }
   toast("已新增 5 個可認領角色");
 }
-function deleteTokenFull(id){ removeFromCombat(id); for (const [tid,t] of Object.entries(S.templates)) if (t.bind && t.bind.tid===id) delTemplate(tid); delToken(id); }
+function deleteTokenFull(id){ removeFromCombat(id); for (const [aid,a] of Object.entries(S.arrows)) if ((a.from&&a.from.tid===id)||(a.to&&a.to.tid===id)) delArrow(aid); for (const [tid,t] of Object.entries(S.templates)) if (t.bind && t.bind.tid===id) delTemplate(tid); delToken(id); }
 cv.addEventListener("pointerup", endPointer);
 cv.addEventListener("pointercancel", endPointer);
 cv.addEventListener("contextmenu", e=>e.preventDefault());
@@ -881,7 +979,8 @@ cv.addEventListener("wheel", e => {
 window.addEventListener("keydown", e => {
   if (e.target.matches("input,select,textarea") || $("#modal").classList.contains("open")) return;
   if (e.key==="Delete"||e.key==="Backspace"){
-    if (S.selTpl && canDeleteTpl(S.templates[S.selTpl])) { delTemplate(S.selTpl); S.selTpl=null; renderPanel(); }
+    if (S.selArrow && canDeleteArrow(S.arrows[S.selArrow])) { delArrow(S.selArrow); renderPanel(); }
+    else if (S.selTpl && canDeleteTpl(S.templates[S.selTpl])) { delTemplate(S.selTpl); S.selTpl=null; renderPanel(); }
     else if (S.sel && canDeleteToken(S.tokens[S.sel])) { deleteTokenFull(S.sel); renderPanel(); }
   }
   if (e.key==="Escape"){ S.ruler=null; cancelGesture(); clearSel(); }
@@ -894,6 +993,11 @@ let selbarKey="";
 function renderSelbar(){
   const t=S.sel && S.tokens[S.sel];
   const tp=!t && S.selTpl && S.templates[S.selTpl];
+  const ar=!t && !tp && S.selArrow && S.arrows[S.selArrow];
+  if (ar && !(S.tool==="bg" && S.isGM)){ const k=["a",S.selArrow,ar.label||"",canDeleteArrow(ar),ar.color].join("|"); if (k===selbarKey) return; selbarKey=k;
+    const el=$("#selbar"), ed=canDeleteArrow(ar);
+    el.innerHTML=`<span class="nm">${esc(ar.label||"箭頭")}</span><span class="hint">${esc(ar.ownerId===S.me?"你畫的":(ar.ownerName||"其他人"))}</span>${ed?`<button class="btn" data-sb="labelArrow">標註</button><button class="btn warn" data-sb="delArrow">刪除</button>`:""}<button class="btn" data-sb="clear">取消</button>`;
+    el.classList.add("open"); return; }
   if (S.tool==="bg" && S.isGM){
     if (selbarKey==="bg") return; selbarKey="bg"; const el=$("#selbar");
     el.innerHTML=`<span class="nm">調整底圖</span><span class="hint">拖曳移動</span><button class="btn" data-sb="bgDown" aria-label="縮小底圖">−</button><button class="btn" data-sb="bgUp" aria-label="放大底圖">+</button><button class="btn primary" data-sb="bgDone">完成</button>`;
@@ -917,6 +1021,9 @@ $("#selbar").addEventListener("click", e=>{ const b=e.target.closest("button"); 
   if (b.dataset.sb==="detail") openSheet("token");
   if (b.dataset.sb==="unbind") unbindTpl(S.selTpl);
   if (b.dataset.sb==="deltpl" && canDeleteTpl(S.templates[S.selTpl])){ delTemplate(S.selTpl); S.selTpl=null; renderPanel(); }
+  if (b.dataset.sb==="delArrow" && canDeleteArrow(S.arrows[S.selArrow])){ delArrow(S.selArrow); renderPanel(); }
+  if (b.dataset.sb==="labelArrow"){ const id=S.selArrow, a=S.arrows[id]; if(!a) return;
+    dialog({title:"箭頭標註", text:"會顯示在箭頭中間，例如「攻擊」「移動到這」「保護」。留空就只在選取時顯示距離。", fields:[{id:"l",label:"標註",value:a.label||"",max:12}], ok:"確定"}).then(r=>{ if(!r||!S.arrows[id]) return; const n={...S.arrows[id]}; if (r.l) n.label=r.l.slice(0,12); else delete n.label; putArrow(id,n); selbarKey="x"; }); }
   if (b.dataset.sb==="clear") clearSel();
   if (b.dataset.sb==="mvGo") doMovePrev();
   if (b.dataset.sb==="tplColor" && S.selTpl){ const cur=(S.templates[S.selTpl]?.color||"").toLowerCase(), i=FX_COLORS.findIndex(([h])=>h===cur); setTplColor(S.selTpl, FX_COLORS[(i+1)%FX_COLORS.length][0]); draw(); }
@@ -927,6 +1034,7 @@ $("#zoom").addEventListener("click", e=>{ const b=e.target.closest("button"); if
 
 /* ============ 工具列 ============ */
 const ICONS = {
+  arrow:'<path d="M4 18C8 8 13 6 19 6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/><path d="M14 2.5L20.5 6 15 10.5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>',
   shape:'<path d="M4 4h7v5h9v11H9v-6H4z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="M14 13h3M15.5 11.5v3" stroke="currentColor" stroke-width="1.6"/>',
   area:'<rect x="4" y="4" width="16" height="16" rx="1" fill="none" stroke="currentColor" stroke-width="2" stroke-dasharray="3 2"/><path d="M9 12h6M12 9v6" stroke="currentColor" stroke-width="1.6"/>',
   pat:'<path d="M4 4h4v4H4zM16 4h4v4h-4zM10 10h4v4h-4zM4 16h4v4H4zM16 16h4v4h-4z" fill="currentColor" opacity=".9"/>',
@@ -945,7 +1053,7 @@ const ICONS = {
 };
 const svg = k => `<svg viewBox="0 0 24 24" aria-hidden="true">${ICONS[k]}</svg>`;
 function renderTools(){
-  const pn=S.patterns[S.patSel]?.name||""; const T=[["select","選取"],["ruler","量尺"],null,["circle","圓形"],["cone","錐形",`${S.coneAngle}°`],["rect","矩形"],["line","直線"],["pat","自訂",pn.length>5?pn.slice(0,5)+"…":pn]];
+  const pn=S.patterns[S.patSel]?.name||""; const T=[["select","選取"],["arrow","箭頭"],["ruler","量尺"],null,["circle","圓形"],["cone","錐形",`${S.coneAngle}°`],["rect","矩形"],["line","直線"],["pat","自訂",pn.length>5?pn.slice(0,5)+"…":pn]];
   let h="";
   for (const t of T){ if(!t){ h+='<span class="divider"></span>'; continue; }
     h+=`<button class="tool" data-tool="${t[0]}" aria-pressed="${S.tool===t[0]}">${svg(t[0])}<span>${t[1]}</span>${t[2]?`<span class="sub num">${t[2]}</span>`:""}</button>`; }
@@ -955,7 +1063,7 @@ function renderTools(){
   if (S.isGM) for (const t of [["walls","牆壁"],["reveal","揭露區"],["shape","地形"],["area","區域"]]) h+=`<button class="tool gmonly" data-tool="${t[0]}" aria-pressed="${S.tool===t[0]}">${svg(t[0])}<span>${t[1]}</span></button>`;
   h+=`<button class="tool${S.isGM?" gmonly":""}" data-act="add">${svg("add")}<span>${S.isGM?"新增棋子":"新增召喚"}</span></button>`;
   h+='<span class="divider"></span>';
-  h+=`<button class="tool" data-act="clearTpl">${svg("clear")}<span>${S.isGM?"清除範圍":"清我的範圍"}</span></button>`;
+  h+=`<button class="tool" data-act="clearTpl">${svg("clear")}<span>${S.isGM?"清除標記":"清我的標記"}</span></button>`;
   h+=`<button class="tool" data-act="center">${svg("center")}<span>置中</span></button>`;
   $("#tools").innerHTML=h;
 }
@@ -975,8 +1083,10 @@ $("#tools").addEventListener("click", e => {
   if (a==="center") fitView();
   if (a==="clearTpl"){
     const ids=Object.entries(S.templates).filter(([,t])=>canDeleteTpl(t)).map(([id])=>id);
-    if (!ids.length) { toast("沒有可清除的範圍"); return; }
-    ids.forEach(delTemplate); S.selTpl=null; renderPanel(); toast(`已清除 ${ids.length} 個範圍`);
+    const aids=Object.entries(S.arrows).filter(([,x])=>canDeleteArrow(x)).map(([id])=>id);
+    if (!ids.length && !aids.length) { toast("沒有可清除的範圍或箭頭"); return; }
+    ids.forEach(delTemplate); aids.forEach(delArrow); S.selTpl=null; S.selArrow=null; renderPanel();
+    toast(`已清除 ${ids.length} 個範圍、${aids.length} 個箭頭`);
   }
 });
 function fitView(){
@@ -1228,7 +1338,7 @@ body.addEventListener("click", async e => {
   if (a==="load") loadSnapshot(id);
   if (a==="delSave"){ if(!await confirmBox("刪除存檔","刪除後無法復原。","刪除")) return; w(ref(`${R}/saves/${id}`).remove()); S.saves=S.saves.filter(s=>s.id!==id); renderPanel(); }
   if (a==="wipe"){ if(!await confirmBox("開新戰場","清空所有棋子、範圍與回合？地圖、牆壁與存檔會保留。","清空")) return;
-    S.tokens={}; S.templates={}; S.sel=null; w(ref(`${R}/tokens`).remove()); w(ref(`${R}/templates`).remove()); putCombat({round:1,turn:0,order:[]}); renderPanel(); draw(); }
+    S.tokens={}; S.templates={}; S.sel=null; w(ref(`${R}/tokens`).remove()); w(ref(`${R}/templates`).remove()); S.arrows={}; S.selArrow=null; w(ref(`${R}/arrows`).remove()); putCombat({round:1,turn:0,order:[]}); renderPanel(); draw(); }
 });
 function focusToken(id){ const t=S.tokens[id]; if(!t) return; const r=cv.getBoundingClientRect(), f=FOOT[t.size]||1; S.view.x=r.width/2-(t.x+f/2)*S.view.s; S.view.y=r.height/2-(t.y+f/2)*S.view.s; S.sel=id; S.tool="select"; renderTools(); renderPanel(); draw(); }
 function resizeGrid(cols,rows){ rebaseMap(0,0,cols,rows,"0"); }
@@ -1988,6 +2098,7 @@ function rebaseMap(x0, y0, nc, nr, voidFill="0"){
   else if (o.bgId && (dx||dy)) Object.assign(patch,{bgX:(+o.bgX||0)+dx, bgY:(+o.bgY||0)+dy});
   patchCfg(patch);
   if (dx||dy){ for (const [id,t] of Object.entries(S.templates)){ let g=shiftT(normT(t),dx,dy); if (g.bind) g={...g,bind:{...g.bind,ax:g.bind.ax+dx,ay:g.bind.ay+dy}}; putTemplate(id,g); }
+    for (const [id,a] of Object.entries(S.arrows)){ const sh=e=>e&&!e.tid?{x:e.x+dx,y:e.y+dy}:e; if ((a.from&&!a.from.tid)||(a.to&&!a.to.tid)) putArrow(id,{...a,from:sh(a.from),to:sh(a.to)}); }
     S.view.x-=dx*S.view.s; S.view.y-=dy*S.view.s; }
   for (const [id,t] of Object.entries(S.tokens)){ const f=FOOT[t.size]||1, x=clamp(t.x+dx,0,nc-f), y=clamp(t.y+dy,0,nr-f); if (x!==t.x||y!==t.y) patchToken(id,{x,y}); }
   gridCache.key=""; visCache.key=null;
@@ -2047,11 +2158,11 @@ function renderFloorTag(){ const el=$("#floorTag"); if (!el) return; const n=Obj
 async function switchFloor(fid){
   const tgt=S.floors[fid]; if (!S.isGM || !tgt) return;
   const curId=S.cfg.floorId||"f1"; const {floorId,floorName,floorOrder,title,...rest}=S.cfg;
-  const snap=JSON.parse(JSON.stringify({name:S.cfg.floorName||"1F", order:+S.cfg.floorOrder||0, cfg:rest, tokens:S.tokens, templates:S.templates}));
+  const snap=JSON.parse(JSON.stringify({name:S.cfg.floorName||"1F", order:+S.cfg.floorOrder||0, cfg:rest, tokens:S.tokens, templates:S.templates, arrows:S.arrows}));
   const ncfg={...DEFAULT_CFG, ...(tgt.cfg||{}), title:S.cfg.title, floorId:fid, floorName:tgt.name||"?", floorOrder:+tgt.order||0};
-  S.cfg=ncfg; S.tokens=tgt.tokens||{}; S.templates=tgt.templates||{}; S.sel=null; S.selTpl=null; S.movePrev=null;
+  S.cfg=ncfg; S.tokens=tgt.tokens||{}; S.templates=tgt.templates||{}; S.arrows=tgt.arrows||{}; S.sel=null; S.selTpl=null; S.selArrow=null; S.movePrev=null;
   const fl={...S.floors}; delete fl[fid]; fl[curId]=snap; S.floors=fl;
-  await w(ref(R).update(JSON.parse(JSON.stringify({[`floors/${curId}`]:snap, [`floors/${fid}`]:null, cfg:ncfg, tokens:S.tokens, templates:S.templates}))));
+  await w(ref(R).update(JSON.parse(JSON.stringify({[`floors/${curId}`]:snap, [`floors/${fid}`]:null, cfg:ncfg, tokens:S.tokens, templates:S.templates, arrows:S.arrows}))));
   gridCache.key=""; visCache.key=null; renderFloorTag(); fitView(); renderTools(); renderPanel(); draw(); toast(`已切換到「${ncfg.floorName}」，所有人都跟著移動`);
 }
 async function addFloor(){
@@ -2064,6 +2175,7 @@ function moveTokenToFloor(tid, fid){
   const t=S.tokens[tid], f=S.floors[fid]; if (!S.isGM || !t || !f) return;
   const fc={...DEFAULT_CFG,...(f.cfg||{})}, sz=FOOT[t.size]||1, nt={...t, x:clamp(t.x,0,fc.cols-sz), y:clamp(t.y,0,fc.rows-sz)};
   for (const [id,tp] of Object.entries(S.templates)) if (tp.bind && tp.bind.tid===tid) delTemplate(id);
+  for (const [aid,a] of Object.entries(S.arrows)) if ((a.from&&a.from.tid===tid)||(a.to&&a.to.tid===tid)) delArrow(aid);
   S.floors={...S.floors,[fid]:{...f, tokens:{...(f.tokens||{}),[tid]:nt}}}; w(ref(`${R}/floors/${fid}/tokens/${tid}`).set(nt)); delToken(tid);
   renderPanel(); toast(`「${t.name}」移到了「${f.name}」`);
 }
@@ -2536,7 +2648,7 @@ function updateHud(){
 /* ============ 存檔 ============ */
 async function saveSnapshot(){
   const name=($("#sName").value||"").trim().slice(0,40)||`存檔 ${new Date().toLocaleString("zh-TW")}`;
-  const id=uid(), snap={name,at:Date.now(),cfg:S.cfg,combat:S.combat,tokens:S.tokens,templates:S.templates};
+  const id=uid(), snap={name,at:Date.now(),cfg:S.cfg,combat:S.combat,tokens:S.tokens,templates:S.templates,arrows:S.arrows};
   await w(ref(`${R}/saves/${id}`).set(JSON.parse(JSON.stringify(snap))));
   if (!S.online){ S.saves.unshift({id,...snap}); }
   renderPanel(); toast(`已另存「${name}」`);
@@ -2546,7 +2658,7 @@ async function loadSnapshot(id){
   if (!await confirmBox(`載入「${s.name}」`, "目前的棋子、範圍與回合會被取代。需要的話先另存一份。", "載入")) return;
   const keep={title:S.cfg.title, floorId:S.cfg.floorId||null, floorName:S.cfg.floorName||null, floorOrder:S.cfg.floorOrder??null};
   S.tokens=s.tokens||{}; S.templates=s.templates||{}; S.cfg=JSON.parse(JSON.stringify({...DEFAULT_CFG,...s.cfg,...keep}));
-  w(ref(`${R}/tokens`).set(s.tokens||null)); w(ref(`${R}/templates`).set(s.templates||null)); w(ref(`${R}/cfg`).set(S.cfg));
+  w(ref(`${R}/tokens`).set(s.tokens||null)); w(ref(`${R}/templates`).set(s.templates||null)); S.arrows=s.arrows||{}; S.selArrow=null; w(ref(`${R}/arrows`).set(s.arrows||null)); w(ref(`${R}/cfg`).set(S.cfg));
   putCombat(s.combat ? {...s.combat, order:normOrder(s.combat.order)} : {round:1,turn:0,order:[]});
   visCache.key=null; applyTitle(); fitView(); renderPanel(); toast(`已載入「${s.name}」`);
 }
@@ -2703,6 +2815,7 @@ function subscribeRoom(){
   });
   listen(`${R}/floors`, v=>{ S.floors=v||{}; renderFloorTag(); if (S.isGM) pruneCombat(); if (S.tab==="map"||S.tab==="token") renderPanel(); });
   listen(`${R}/patterns`, v=>{ S.patterns=v||{}; renderTools(); if (S.tab==="pats") renderPanel(); });
+  listen(`${R}/arrows`, v=>{ S.arrows=v||{}; if (S.selArrow && !S.arrows[S.selArrow]) S.selArrow=null; draw(); });
   listen(`${R}/templates`, v=>{ S.templates=v||{}; if (S.selTpl && !S.templates[S.selTpl]) S.selTpl=null; draw(); if (f3){ f3=false; done(); } });
   listen(`${R}/combat`, v=>{
     const order=normOrder(v&&v.order);
