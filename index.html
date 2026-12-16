@@ -60,6 +60,7 @@ canvas{display:block;width:100%;height:100%}
 @keyframes pulseDot{0%,100%{opacity:1;transform:scale(1)}50%{opacity:.45;transform:scale(.78)}}
 #status{position:absolute;left:50%;transform:translateX(-50%);top:12px;font-size:12px;z-index:7;white-space:nowrap}
 #music{position:absolute;right:12px;top:12px;z-index:6;display:flex;flex-direction:column;align-items:flex-end;gap:6px;max-width:calc(100% - 24px)}
+[hidden]{display:none!important}
 #music[hidden]{display:none}
 #muFab{width:44px;height:44px;border-radius:50%;border:1px solid var(--line);background:var(--panel);backdrop-filter:var(--glass);-webkit-backdrop-filter:var(--glass);color:var(--ink);font-size:19px;line-height:1;cursor:pointer;box-shadow:var(--shadow);position:relative;transition:transform .15s,border-color .15s}
 #muFab:hover{transform:scale(1.06);border-color:var(--brass)}
@@ -3069,11 +3070,17 @@ function updateHud(){
 }
 
 /* ============ 戰鬥模擬（無限恐怖 TRPG 2.35） ============ */
+/* 規則版本：房間層級 ${R}/rver，"2.35"（預設，舊房間）或 "3.26"（差分） */
+const V3=()=>S.rver==="3.26";
+const RVER=()=>V3()?"3.26":"2.35";
+/* 3.26 體型表：體積 → [生命值調整, 基礎速度修正] */
+function size326(v){ v=nz(v)||5; if (v<1) return [0,0]; if (v<2) return [1,1]; if (v<4) return [2,2]; if (v<7) return [5,5]; if (v<13) return [10,5]; if (v<22) return [17,8]; if (v<34) return [26,12]; return [37+Math.floor((v-34)/12)*11,16]; }
 const ATTRS=[["str","力量"],["dex","敏捷"],["sta","耐力"],["int","智力"],["per","感知"],["res","決心"],["man","操控"],["pre","風度"],["com","沉著"]];
-const SKS=[["brawl","肉搏"],["melee","白刃"],["athl","運動"],["arch","弓箭"],["fire","槍械"],["occ","神秘學"],["surv","求生"]];
-const SK_CAT={brawl:"phys",melee:"phys",athl:"phys",arch:"phys",fire:"phys",occ:"mental",surv:"phys"};
+const SKS0=[["brawl","肉搏"],["melee","白刃"],["athl","運動"],["arch","弓箭"],["fire","槍械"],["occ","神秘學"],["surv","求生"],["feel","感受"]];
+const SKS_V=()=>SKS0.filter(([k])=>V3()?k!=="arch":k!=="feel");
+const SK_CAT={brawl:"phys",melee:"phys",athl:"phys",arch:"phys",fire:"phys",occ:"mental",surv:"phys",feel:"social"};
 const CAT_N={phys:"生理系",mental:"心智系",social:"互動系"};
-function skList(c){ return [...SKS.map(([k,n])=>[k,n,SK_CAT[k]]), ...Object.entries((c&&c.skx)||{}).filter(([,v])=>v).sort((p,q)=>nz(p[1].at)-nz(q[1].at)).map(([k,v])=>[k,v.n||k,v.cat||"phys"])]; }
+function skList(c){ return [...SKS_V().map(([k,n])=>[k,n,SK_CAT[k]]), ...Object.entries((c&&c.skx)||{}).filter(([,v])=>v).sort((p,q)=>nz(p[1].at)-nz(q[1].at)).map(([k,v])=>[k,v.n||k,v.cat||"phys"])]; }
 const skKey=n=>"c_"+String(n).trim().replace(/[.#$/\[\]\s]/g,"_").slice(0,20);
 /* 加值型別與疊加 */
 const BTYPES=["增強","內在","修行","器械","速度","士氣","表現","招式","環境","幸運","力場","能量","偏斜","神聖","褻瀆","掩蔽","無名","專業","專長","基礎防禦","閃避","洞察","格擋","盔甲","盾牌","天生","體積","完美","表演"];
@@ -3143,11 +3150,14 @@ const WK={
   spell:{n:"法術",a:"int",s:"occ",spell:1},
 };
 const DT={phys:"物理",energy:"能量",mental:"精神",force:"力場"};
-const CALLED=[["","不指定部位",0,""],["head","頭部",4,"每 2 點傷害 1 點暈眩（強韌豁免）"],["eye","眼睛",4,"每 2 點傷害 1 點目眩（強韌豁免）"],["belly","腹部",4,"每 2 點傷害 1 點噁心（強韌豁免）"],["rib","肋骨／鼻樑",4,"每 2 點傷害 1 點劇痛（強韌豁免）"],["throat","咽喉",6,"目標強韌豁免受到的傷害數，每勝出 1 點可把 1 點傷害升一級"],["temple","太陽穴",12,"目標強韌豁免受到的傷害數，每勝出 1 點可把 1 點傷害升一級"],["disarm","擊落武器",3,"不造成傷害，目標以力量＋白刃對抗"],["sunder","擊破武器",3,"不造成傷害，目標以力量＋白刃對抗"]];
-const COVERS=[[0,"無"],[2,"少許 +2"],[4,"部分 +4"],[8,"大量 +8"]];
+const CALLED0=[["","不指定部位",0,""],["head","頭部",4,"每 2 點傷害 1 點暈眩（強韌豁免）"],["eye","眼睛",4,"每 2 點傷害 1 點目眩（強韌豁免）"],["belly","腹部",4,"每 2 點傷害 1 點噁心（強韌豁免）"],["rib","肋骨／鼻樑",4,"每 2 點傷害 1 點劇痛（強韌豁免）"],["throat","咽喉",6,"目標強韌豁免受到的傷害數，每勝出 1 點可把 1 點傷害升一級"],["temple","太陽穴",12,"目標強韌豁免受到的傷害數，每勝出 1 點可把 1 點傷害升一級"],["disarm","擊落武器",3,"不造成傷害，目標以力量＋白刃對抗"],["sunder","擊破武器",3,"不造成傷害，目標以力量＋白刃對抗"]];
+const COVERS0=[[0,"無"],[2,"少許 +2"],[4,"部分 +4"],[8,"大量 +8"]];
+const COVERS_V=()=>V3()?[[0,"無"],[4,"部分掩蔽 +4"]]:COVERS0;
+const CALLED_V=()=>V3()?[["","不指定部位",0,""],["head","頭部",3,"每 2 點傷害 1 點暈眩（強韌豁免，不疊加）"],["eye","眼睛",3,"每 2 點傷害 1 點目眩（強韌豁免，不疊加）"],["ear","耳朵",3,"每 2 點傷害 1 點耳鳴（強韌豁免，不疊加）"],["belly","腹部",3,"每 2 點傷害 1 點噁心（強韌豁免，不疊加）"],["rib","肋骨／鼻樑",3,"每 2 點傷害 1 點劇痛（強韌豁免，不疊加）"],["throat","咽喉",12,"目標強韌豁免受到的傷害數的一半，每勝出 1 點可把 1 點傷害升一級"],["temple","太陽穴",12,"目標強韌豁免受到的傷害數的一半，每勝出 1 點可把身上已有的 1 點傷害升一級"],["disarm","擊落武器",0,"不造成傷害，無視天生／盾牌／盔甲防禦，目標以敏捷或力量＋白刃對抗"],["sunder","擊破武器",0,"目標防禦加上物品裝甲值，傷害改打物品"]]:CALLED0;
 const CONCEAL=[[0,"無"],[1,"少許 −1"],[2,"部分 −2"],[4,"大量 −4"]];
-const COND_PRESET=["措手不及","倒地","擒抱","被擒抱","被壓制","暈眩","目眩","噁心","劇痛","恐懼","失速","定身","無助","中毒","流血"];
+const COND_PRESET0=["措手不及","倒地","擒抱","被擒抱","被壓制","暈眩","目眩","噁心","劇痛","恐懼","失速","定身","無助","中毒","流血"];
 const GRADE={b:"B 衝擊",l:"L 嚴重",a:"A 惡性"};
+const COND_PRESET_V=()=>V3()?["措手不及","倒地","擒抱","被擒抱","震懾","定身","無助","浮空","失衡","目盲","耳聾","昏迷","睡眠","沉默","凍結","燃燒","耳鳴","目眩","噁心","晶化","糾纏","麻痺","暈眩","劇痛","疲乏","魅惑","沮喪","亢奮","恐懼","欲眠","失速","流血","毒素"]:COND_PRESET0;
 
 const legN=v=>Math.max(0,Math.floor(((+v||0)-1)/5));
 const triN=n=>n*(n+1)/2;
@@ -3159,7 +3169,27 @@ const aV=(c,k)=>nz((c.attr||{})[k]);
 const sV=(c,k)=>nz((c.sk||{})[k]);
 const attrName=k=>(ATTRS.find(x=>x[0]===k)||[,"?"])[1];
 const skName=(k,c)=>(skList(c).find(x=>x[0]===k)||[,k||"?"])[1];
-function derive(c){
+function derive(c){ if (V3()) return derive326(c); return derive235(c); }
+function derive326(c){
+  const g=k=>aV(c,k), L=k=>legN(g(k)), size=nz(c.size)||5, [szH,szS]=size326(size);
+  const wp=g("res")+g("com")+3*L("res")+3*L("com")+nz(c.wpB);
+  return { size, wp,
+    hp: Math.max(1, g("sta")+szH+triN(L("sta"))+nz(c.hpB)),
+    will: g("res")+sV(c,"feel")+3*L("res")+nz(c.willB),
+    init: g("dex")+g("com")+3*L("com")+nz(c.initB),
+    speed: g("str")+g("dex")+szS+nz(c.spdB),
+    base: Math.min(g("dex"),g("per"))+L("dex")+L("per")+nz(c.baseB),
+    dodge: nz(c.dodgeB),
+    insight: nz(c.insB),
+    legBS: L("dex")+L("per"),
+    sense: g("per")*10+20*L("per"),
+    refl: g("dex")+sV(c,"athl")+3*L("dex")+nz(c.reflB),
+    fort: g("sta")+sV(c,"surv")+3*L("sta")+nz(c.fortB),
+    en: nz(c.enMax),
+    glDur: 0, glBonus: 0,
+  };
+}
+function derive235(c){
   const g=k=>aV(c,k), L=k=>legN(g(k)), size=nz(c.size)||5;
   const wp=g("res")+g("com")+L("res")+L("com")+nz(c.wpB);
   return { size, wp,
@@ -3182,7 +3212,14 @@ function derive(c){
 const wpCur=t=>{ const v=cbOf(t).wp; return v==null ? derive(ecs(t)).wp : nz(v); };
 const enCur=t=>{ const v=cbOf(t).en; return v==null ? derive(ecs(t)).en : nz(v); };
 function hpOf(t){ const d=derive(ecs(t)), cb=cbOf(t), b=nz(cb.b), l=nz(cb.l), a=nz(cb.a); return {max:d.hp,b,l,a,ok:Math.max(0,d.hp-b-l-a)}; }
-function hpAdd(h,D){ let {max,b,l,a}=h, ok=Math.max(0,max-b-l-a), over=0;
+function hpAdd(h,D){ return V3()?hpAdd326(h,D):hpAdd235(h,D); }
+/* 3.26：先全部加上，總和超過上限時 2B→1L、2L→1A 往下轉換到等於上限 */
+function hpAdd326(h,D){ let {max,b,l,a}=h; b+=nz(D.b); l+=nz(D.l); a+=nz(D.a); let over=0;
+  let need=b+l+a-max; if (need>0 && b>0){ const x=Math.min(b,2*need); b-=x; l+=Math.ceil(x/2); need=b+l+a-max; }
+  if (need>0 && l>0){ const x=Math.min(l,2*need); l-=x; a+=Math.ceil(x/2); need=b+l+a-max; }
+  if (need>0){ over=need; a=Math.min(a,max); }
+  return {max,b,l,a,ok:Math.max(0,max-b-l-a),over}; }
+function hpAdd235(h,D){ let {max,b,l,a}=h, ok=Math.max(0,max-b-l-a), over=0;
   const one=g=>{ if (ok>0){ ok--; if(g==="b") b++; else if(g==="l") l++; else a++; return; }
     if (g==="a"){ if(b>0){ b--; a++; } else if(l>0){ l--; a++; } else over++; return; }
     if (b>0){ b--; l++; } else if (l>0){ l--; a++; } else over++; };
@@ -3192,7 +3229,7 @@ function hpState(h){
   if (h.a>=h.max) return {k:"dead",n:"死亡",c:"#5a1414"};
   const eq=h.b+2*h.l+3*h.a, ko=h.ok===0;
   const desc = eq===0?"毫髮無損" : eq<=h.max?"輕微受傷" : eq<=2*h.max?"中度受傷" : "嚴重受傷";
-  if (ko && h.a>0) return {k:"bleed",n:desc+"・昏迷且惡化中",c:"#8e1f1f",desc};
+  if (ko && h.a>0 && !V3()) return {k:"bleed",n:desc+"・昏迷且惡化中",c:"#8e1f1f",desc};
   if (ko) return {k:"ko",n:desc+"・昏迷",c:"#b8562a",desc};
   return {k:"ok",n:desc,c:eq===0?"#3f8f5a":eq<=h.max?"#8a8f2a":eq<=2*h.max?"#c27a1f":"#b23a3a",desc};
 }
@@ -3237,14 +3274,14 @@ function defOf(t, o={}){
   const c=ecs(t), d=derive(c), cb=cbOf(t), notes=[];
   const IM=immOf(t), ff=(!!cb.ff || hasCond(t,"措手不及")) && !IM.ff;
   const legD=legN(aV(c,"dex")), legP=legN(aV(c,"per")), E=effOf(t,["def"]);
-  let base=Math.max(0, Math.min(aV(c,"dex"),aV(c,"per"))+nz(c.baseB)-nz(cb.paLoss)-nz(cb.chLoss)+stackSum(E.filter(e=>e.ty==="基礎防禦")).total);
+  let base=Math.max(0, Math.min(aV(c,"dex"),aV(c,"per"))+(V3()?legD+legP:0)+nz(c.baseB)-nz(cb.paLoss)-nz(cb.chLoss)+stackSum(E.filter(e=>e.ty==="基礎防禦")).total);
   const I=[], add=(ty,v,src,st)=>{ if (nz(v)) I.push({ty,v:nz(v),src,grp:"卡:"+src,st}); };
-  add("閃避",legD,"傳奇敏捷"); add("閃避",c.dodgeB,"閃避修正"); if (cb.full) add("閃避",base,"全力防禦");
+  if (!V3()) add("閃避",legD,"傳奇敏捷"); add("閃避",c.dodgeB,"閃避修正"); if (cb.full) add("閃避",base,"全力防禦");
   if (!ff && base>0 && o.called) add("閃避",o.called,"部位攻擊");
-  add("洞察",legP,"傳奇感知",true); add("洞察",c.insB,"洞察修正");
+  if (!V3()) add("洞察",legP,"傳奇感知",true); add("洞察",c.insB,"洞察修正");
   if (cb.parry){ add("格擋",(cb.parry==="brawl"?sV(c,"brawl"):sV(c,"melee"))+nz(c.parryB),cb.parry==="brawl"?"肉搏格擋":"白刃格擋"); add("盾牌",c.shield,"格擋武器"); }
   add("盔甲",c.armor,"盔甲"); if (!IM.natZero) add("天生",c.nat,"天生"); add("偏斜",c.defl,"偏斜"); add("無名",c.defO,"其他防禦");
-  add("掩蔽",o.cover,"掩蔽"); if (o.wp) add("完美",3,"意志力"); if (o.mental) add("完美",d.wp,"意志值（精神攻擊）");
+  add("掩蔽",o.cover,"掩蔽"); if (o.wp) add("完美",3+(V3()?2*legN(aV(c,"pre")):0),"意志力"); if (o.mental) add("完美",d.wp,"意志值（精神攻擊）");
   add("傷勢",-woundPen(t),"傷勢");
   const r=stackSum([...I, ...E.filter(e=>e.ty!=="基礎防禦")]), by=r.by, g=k=>Math.max(0,nz(by[k]));
   let dodge=g("閃避"), ins=g("洞察"), parry=g("格擋"), shield=g("盾牌"), armor=g("盔甲"), nat=g("天生");
@@ -3332,7 +3369,7 @@ function fxSaveRoll(T, sv, o={}){ if (!sv||sv==="none") return null;
   if (sv==="attr"){ const ak=o.sva||"sta", s2=o.sva2||"", isA=s2.startsWith("a:"), k2=s2?s2.slice(2):"surv";
     base=aV(ec,ak)+(isA?aV(ec,k2):sV(ec,k2)); tags=["dp.all","dp.attr."+ak,isA?"dp.attr."+k2:"dp.sk."+k2]; name=`${attrName(ak)}＋${isA?attrName(k2):skName(k2,ec)}`; }
   else { base=sv==="fort"?d.fort:sv==="will"?d.will:d.refl; tags=SAVE_TAGS[sv]; }
-  if (sv==="refl" && o.armor){ let ap=nz(o.ap); const cb=cbOf(T);
+  if (sv==="refl" && o.armor && !V3()){ let ap=nz(o.ap); const cb=cbOf(T);
     for (const [kk,n] of [["shield","盾牌"],["armor","盔甲"],["nat","天生"]]){ let v=kk==="shield"&&!cb.parry?0:nz(ec[kk]); const x=Math.min(v,ap); v-=x; ap-=x; if (v>0) I.push({ty:"器械",v,src:n+"防禦",grp:"sv:"+n}); } }
   if (sv==="refl" && nz(o.hs)>0) I.push({ty:"非加值",v:-1,src:"高速"});
   const wnd=woundPen(T); if (wnd) I.push({ty:"傷勢",v:-wnd,src:"傷勢"});
@@ -3405,11 +3442,11 @@ function fxZoneFields(P,o,kind){ const on=!!o.zon;
   return h; }
 function fxDebuffFields(P,b,atk){ const sv=b.sv||"none";
   return `<div class="fx-grid">${fxT(atk?"命中造成傷害時附加不良狀態":"附加不良狀態",`${P}.bc`,b.bc,{ph:"例：流血、減速"})}${fxT("不良狀態點數",`${P}.bcp`,b.bcp,{ph:"0＝固有狀態"})}${fxT("不良狀態輪數",`${P}.bcr`,b.bcr,{ph:"持續"})}
-    ${fxSel("目標豁免",`${P}.sv`,Object.entries(SV2),sv)}${sv==="attr"?fxSel("抵抗屬性",`${P}.sva`,ATTRS,b.sva||"sta")+fxSel("加上",`${P}.sva2`,[["","求生"],...ATTRS.map(([k,n])=>["a:"+k,n]),...SKS.filter(([k])=>k!=="surv").map(([k,n])=>["s:"+k,n])],b.sva2||""):""}${sv!=="none"?fxSel("豁免方式",`${P}.svm`,Object.entries(SVM),b.svm||"per")+(b.svm==="dc"?fxT("DC（需要的成功數）",`${P}.dc`,b.dc,{ph:"例：傳奇智力+2"}):"")+(b.svm==="opp"?fxT("施放者擲的 DP",`${P}.od`,b.od,{ph:"例：決心+佛學+2*消耗"}):""):""}</div>
-    <p class="hint" style="margin-top:0">${atk?"命中且造成傷害時，目標會自動擲豁免。":"對別人施放時，目標會自動擲豁免（對自己施放不擲）。"}「每個成功抵 1 點」會減少減值和不良狀態點數，正面加值不受影響。規則預設的不良狀態豁免是「關鍵抵抗屬性中較低者＋求生」，可以選「屬性＋求生」。</p>`; }
+    ${fxSel("目標豁免",`${P}.sv`,Object.entries(SV2),sv)}${sv==="attr"?fxSel("抵抗屬性",`${P}.sva`,ATTRS,b.sva||"sta")+fxSel("加上",`${P}.sva2`,[["","求生"],...ATTRS.map(([k,n])=>["a:"+k,n]),...SKS_V().filter(([k])=>k!=="surv").map(([k,n])=>["s:"+k,n])],b.sva2||""):""}${sv!=="none"?fxSel("豁免方式",`${P}.svm`,Object.entries(SVM),b.svm||"per")+(b.svm==="dc"?fxT("DC（需要的成功數）",`${P}.dc`,b.dc,{ph:"例：傳奇智力+2"}):"")+(b.svm==="opp"?fxT("施放者擲的 DP",`${P}.od`,b.od,{ph:"例：決心+佛學+2*消耗"}):""):""}</div>
+    <p class="hint" style="margin-top:0">${atk?"命中且造成傷害時，目標會自動擲豁免。":"對別人施放時，目標會自動擲豁免（對自己施放不擲）。"}「每個成功抵 1 點」會減少減值和不良狀態點數，正面加值不受影響。${V3()?"3.26：照能力寫的對抗方式；之後休息時用該點數的關鍵屬性豁免，每成功 1 降 1 點。":"規則預設的不良狀態豁免是「關鍵抵抗屬性中較低者＋求生」，"}可以選「屬性＋求生」。</p>`; }
 
 /* 生物類型與免疫 */
-const CTYPES=["人類","黑暗生物","光明生物","不死生物","虛體","靈體","構裝體","幻想魔法生物","元素生物","泥型生物","植物生物","叢集生物"];
+const CTYPES0=["人類","黑暗生物","光明生物","不死生物","虛體","靈體","構裝體","幻想魔法生物","元素生物","泥型生物","植物生物","叢集生物"];
 /* 每種生物的自帶特性：勾選生物類型時加入角色卡，之後可以自由修改或刪除 */
 const IMMC=(x,n)=>({n,cond:x});
 const CT_TRAITS={
@@ -3433,6 +3470,23 @@ const CT_TRAITS={
     {n:"沒有智力值（怪物獨有），免疫智力對抗",note:1},{n:"昏暗視覺",note:1},{n:"只能用天生武器，不能穿戴盔甲與盾牌",note:1},{n:"失去基因鎖",note:1}],
   "叢集生物":[{n:"免疫部位攻擊",called:1},{n:"免疫 8、9 加骰",ex:"89"},{n:"免疫多次攻擊減值",mh:99},
     {n:"體積 1 的叢集：穿刺／揮砍單體攻擊傷害減半；體積小於 1：免疫單體物理傷害",note:1},{n:"範圍傷害加倍；免疫針對具體數目的效果",note:1},{n:"攻擊無視掩蔽、基礎、閃避、格擋防禦；不能被摔絆、擒抱、衝撞",note:1}]};
+const CT_TRAITS326={
+  "人類":[],
+  "黑暗生物":[{n:"光明傷害易傷（最終傷害翻倍）",dbl:"光明、神聖"},{n:"不能與光明生物共存",note:1}],
+  "光明生物":[{n:"黑暗傷害易傷（最終傷害翻倍）",dbl:"黑暗、褻瀆"},{n:"不能與黑暗生物共存",note:1}],
+  "不死生物":[IMMC("毒、疾病、睡眠","免疫自然本質的毒素、疾病；免疫睡眠"),{n:"無需睡眠、進食、呼吸",note:1},{n:"死亡後無法復活（時間回溯除外）",note:1}],
+  "靈體":[IMMC("毒、疾病、睡眠","免疫自然本質的毒素、疾病；免疫睡眠"),{n:"【幽冥】傷害加倍（再有易傷則三倍）",dbl:"幽冥"},
+    {n:"可無視普通物理與能量的影響和傷害；【魔法】【神兵】、力場、精神傷害正常影響",note:1},{n:"免疫墜落傷害，以基礎移動速度飛行，無視環境加減值",note:1},
+    {n:"可穿透普通固體和液體；不能穿越【魔法】【幽冥】【神兵】或力場阻礙",note:1},{n:"可隱形（自由動作切換，C 級反偵測；靈感視覺直接看穿）",note:1},{n:"自身近戰攻擊無視非【魔法】【神兵】盔甲與盾牌的防禦",note:1}],
+  "構裝生物":[IMMC("毒、疾病、睡眠、變形","免疫自然本質的毒素、疾病；免疫睡眠、變形"),{n:"無需睡眠、進食、呼吸；死亡後無法復活",note:1},
+    {n:"科技本質：受 EMP 不癱瘓，但持續時間內無助；魔幻本質：不受 EMP，但破魔可破除構裝來源的防禦",note:1}],
+  "元素生物":[IMMC("毒、疾病、睡眠","免疫自然本質的毒素、疾病；免疫睡眠"),{n:"免疫特定部位攻擊",called:1},{n:"黑暗視覺；無需進食、呼吸；死亡後無法復活",note:1}],
+  "植物":[IMMC("睡眠","免疫睡眠"),{n:"免疫特定部位攻擊",called:1},{n:"免疫多次攻擊減值",mh:99}],
+  "叢集生物":[{n:"免疫特定部位攻擊",called:1},{n:"免疫多次攻擊減值",mh:99},{n:"免疫摔絆、擒抱、衝撞；免疫針對具體數目的效果",note:1},
+    {n:"微型叢集受單體傷害最終減半；超微型叢集免疫單體傷害；受範圍傷害最終翻倍",note:1},{n:"沒有觸及範圍，只能攻擊同一位置的目標",note:1}],
+};
+const CT_TRAITS_V=()=>V3()?CT_TRAITS326:CT_TRAITS;
+const CTYPES_V=()=>V3()?Object.keys(CT_TRAITS326):CTYPES0;
 function trList(c){ return Object.entries(c.trt||{}).filter(([,x])=>x).sort((p,q)=>nz(p[1].at)-nz(q[1].at)); }
 function immOf(t){ const c=csOf(t), types=Object.keys(c.ct||{}).filter(k=>c.ct[k]), o={types,cond:new Set(),ff:false,called:false,ex:"",mh:0,hpX:1,hpW:false,noA:false,natZero:false,up:new Set(),dbl:new Set()};
   const words=x=>String(x||"").split(/[、,，\s]+/).filter(Boolean);
@@ -3446,7 +3500,7 @@ function condTo(T,n,p,r){ n=String(n).trim().slice(0,16); if (immCond(T,n)) retu
 function immSummary(t){ const I=immOf(t), out=[];
   if (I.cond.size) out.push("不良狀態："+[...I.cond].join("、")); if (I.mh) out.push(I.mh>=99?"多次攻擊減值":`多次攻擊減值 ${I.mh} 點`);
   if (I.ex) out.push(I.ex==="all"?"所有加骰":"8、9 加骰"); if (I.ff) out.push("措手不及"); if (I.called) out.push("部位攻擊"); return out.join("；"); }
-const ctSel=(key,cur)=>`<select data-fx="${key}" aria-label="只對某生物類型有效" style="max-width:110px"><option value="">對任何目標</option>${CTYPES.map(x=>`<option value="${x}" ${x===cur?"selected":""}>只對${x}</option>`).join("")}</select>`;
+const ctSel=(key,cur)=>`<select data-fx="${key}" aria-label="只對某生物類型有效" style="max-width:110px"><option value="">對任何目標</option>${CTYPES_V().map(x=>`<option value="${x}" ${x===cur?"selected":""}>只對${x}</option>`).join("")}</select>`;
 
 /* 戰棋模式：宣告 → 目標與連鎖回應 → 結算 */
 const ACT_NEED={sw:["sw"],mv:["mv"],st:["st"],fr:["mv","st"],ft:["sw","mv","st"],rx:["rx"],free:[],none:[]};
@@ -3526,10 +3580,10 @@ function fxPendHtml(){ const P=S.fxPend; if (!P) return ""; const A=S.tokens[P.w
 
 function fxCtToggle(ty){ const who=fxWho(), t=S.tokens[who]; if (!t||!canControl(t)||!t.cs) return; const c=JSON.parse(JSON.stringify(t.cs)); c.ct=c.ct||{}; c.trt=c.trt||{};
   if (c.ct[ty]){ delete c.ct[ty]; for (const [k,x] of Object.entries(c.trt)) if (x&&x.src===ty) delete c.trt[k]; }
-  else { c.ct[ty]=true; let i=0; for (const x of CT_TRAITS[ty]||[]) c.trt[uid()]={...x,src:ty,at:Date.now()+(i++)}; }
+  else { c.ct[ty]=true; let i=0; for (const x of CT_TRAITS_V()[ty]||[]) c.trt[uid()]={...x,src:ty,at:Date.now()+(i++)}; }
   if (!Object.keys(c.ct).length) delete c.ct; if (!Object.keys(c.trt).length) delete c.trt; patchCs(who,c); renderPanel(); }
 function fxTraitHtml(c,t){ const types=Object.keys(c.ct||{}).filter(k=>c.ct[k]), L=trList(c), sum=immSummary(t);
-  let h=`<h3>生物類型與特性</h3><div class="row fx-tight">${CTYPES.map(x=>`<button class="btn sm" data-act="fxCt" data-v="${x}" aria-pressed="${types.includes(x)}">${x}</button>`).join("")}</div>
+  let h=`<h3>生物類型與特性</h3><div class="row fx-tight">${CTYPES_V().map(x=>`<button class="btn sm" data-act="fxCt" data-v="${x}" aria-pressed="${types.includes(x)}">${x}</button>`).join("")}</div>
     <p class="hint" style="margin-top:0">點選生物類型會把它的自帶特性加到下面，之後可以改文字、改免疫清單或刪掉；再點一次取消類型，會移除那個類型帶來的特性。可以同時選多個類型。</p>`;
   if (L.length) h+=`<div class="list">`+L.map(([id,x])=>{ const P=`cs:trt.${id}`, auto=[x.ff?"免疫措手不及":"",x.called?"免疫部位攻擊":"",x.ex?(x.ex==="all"?"免疫所有加骰":"免疫 8、9 加骰"):"",nz(x.mh)?(nz(x.mh)>=99?"免疫多次攻擊減值":`免疫 ${nz(x.mh)} 點多次攻擊減值`):"",nz(x.hpX)>1?`生命 ×${nz(x.hpX)}`:"",x.hpW?"生命＋意志值":"",x.noA?"A 傷改為 L":"",x.natZero?"失去天生防禦":"",x.up?`受${x.up}傷害提升一級`:"",x.dbl?`受${x.dbl}傷害加倍`:""].filter(Boolean);
     return `<div class="item" style="display:block"><div class="row" style="margin:0"><input type="text" data-fx="${P}.n" value="${esc(x.n||"")}" maxlength="60" style="flex:1" aria-label="特性名稱">${x.src?`<span class="meta">${esc(x.src)}</span>`:""}<button class="btn sm warn" data-act="fxTrDel" data-id="${id}" aria-label="刪除特性">×</button></div>
@@ -3629,7 +3683,7 @@ function fxCalc(who, tid, f, o={}){
   if (!w) return {err:"先到「角色卡」新增武器或攻擊方式"};
   const mode=M.mode||"single", area=mode==="area";
   if (!T) return {err:area?"在下面勾選範圍內的目標，或用「選取範圍內」自動選":mode==="multi"?"在下面勾選目標":"選一個目標：在地圖上點敵人，或從上面的下拉選單選", key:P0.key, M:P0.M, w, mode};
-  const k=WK[w.k]||WK.melee, ak=M.a||w.a||k.a, skk=M.s||w.s||k.s, an=attrName(ak), sn=skName(skk,c);
+  const k=WK[w.k]||WK.melee, ak=M.a||w.a||k.a, skk=M.s||w.s||(V3()&&k.s==="arch"?"athl":k.s), an=attrName(ak), sn=skName(skk,c);
   const cat=M.cat||(k.melee?"melee":k.spell?"spell":"ranged"), isMelee=cat==="melee";
   const av=aV(c,ak), sv=sV(c,skk), dmg=nz(w.dmg)+mS("dmg"), Ln=legN(av), strL=legN(aV(c,"str"));
   const parts=[], warn=[], info=[];
@@ -3644,7 +3698,10 @@ function fxCalc(who, tid, f, o={}){
     else if (short){ dp-=2*short; parts.push(`器械減值−${2*short}`); } }
   const C=o.center&&S.tokens[o.center], autoDist=tokDist(A,C||T), dist=(f.dist!==""&&f.dist!=null&&mode==="single")?nz(f.dist):autoDist;
   const rng=nz(w.rng);
-  if (!k.melee && !k.spell && rng>0){ const per=2+((short&&(w.k==="bow"||w.k==="throw"||w.k==="throwH"))?2:0);
+  let halfN=false;
+  if (V3() && !k.melee && !k.spell && rng>0){ const ext=(w.k==="gun"||w.k==="cannon")?rng*5:rng*(1+legN(aV(c,"str")));
+    if (dist>ext) warn.push(`超出極限射程 ${ext} 米`); else if (dist>rng){ halfN=true; info.push(`超出基本射程 ${rng} 米（極限 ${ext} 米）：失去一半自然成功數`); } }
+  else if (!k.melee && !k.spell && rng>0){ const per=2+((short&&(w.k==="bow"||w.k==="throw"||w.k==="throwH"))?2:0);
     const inc=Math.max(0,Math.ceil(dist/rng)-1); if (inc){ dp-=inc*per; parts.push(`距離−${inc*per}`); info.push(`超出 ${inc} 個射程單位`); }
     const mul=k.mul==="str"?aV(c,"str"):k.mul, maxR=rng*Math.max(0,mul-(w.k==="bow"?short:0));
     if (dist>maxR){ warn.push(`超出最大射程 ${maxR} 米`); } }
@@ -3655,13 +3712,13 @@ function fxCalc(who, tid, f, o={}){
   let pa=0, ch=0;
   if (isMelee && f.pa){ pa=Math.min(Math.floor(aV(c,"str")/2),baseNow); dp+=pa; parts.push(`全力一擊＋${pa}`); }
   if (isMelee && nz(f.ch)>0){ ch=Math.min(nz(f.ch),aV(c,"str"),Math.max(0,baseNow-pa)); if (nz(f.ch)>d.speed) warn.push(`衝鋒距離超過速度 ${d.speed} 米`); dp+=ch; parts.push(`衝鋒＋${ch}`); }
-  const aim=!isMelee?clamp(nz(f.aim),0,5):0; if (aim){ dp+=aim; parts.push(`瞄準＋${aim}`); }
-  const cl=(mode==="single"&&CALLED.find(x=>x[0]===(f.called||"")))||CALLED[0]; if (cl[2]){ dp-=cl[2]; parts.push(`${cl[1]}−${cl[2]}`); if (tIM.called){ warn.push("目標免疫部位攻擊"); block=true; } }
+  const aim=(!isMelee||V3())?clamp(nz(f.aim),0,5):0; if (aim){ dp+=aim; parts.push(`瞄準＋${aim}`); }
+  const cl=(mode==="single"&&CALLED_V().find(x=>x[0]===(f.called||"")))||CALLED_V()[0]; if (cl[2]){ dp-=cl[2]; parts.push(`${cl[1]}−${cl[2]}`); if (tIM.called){ warn.push("目標免疫部位攻擊"); block=true; } }
   { const ue=fxUseErr(A,P0.M,P0.key); if (ue){ warn.push(ue); block=true; } }
-  const conc=nz(f.conc); if (conc && !isMelee){ dp-=conc; parts.push(`掩護物後射擊−${conc}`); }
-  if (cb.gl){ const gb=d.glBonus; if (gb){ dp+=gb; parts.push(`基因鎖＋${gb}`); } }
+  const conc=V3()?0:nz(f.conc); if (conc && !isMelee){ dp-=conc; parts.push(`掩護物後射擊−${conc}`); }
+  if (cb.gl && !V3()){ const gb=d.glBonus; if (gb){ dp+=gb; parts.push(`基因鎖＋${gb}`); } }
   const wnd=woundPen(A); if (wnd){ dp-=wnd; parts.push(`傷勢−${wnd}`); }
-  if (f.wp){ dp+=3; parts.push("意志＋3"); if (wpCur(A)<1) warn.push("意志力不足"); }
+  if (f.wp){ const wv=3+(V3()?2*legN(aV(c,"pre")):0); dp+=wv; parts.push(`意志＋${wv}`); if (wpCur(A)<1) warn.push("意志力不足"); }
   if (nz(f.dp)){ dp+=nz(f.dp); parts.push(`其他${nz(f.dp)>0?"＋":"−"}${Math.abs(nz(f.dp))}`); }
   const ap=effAdd(A,"ap",w.ap,tct)+mS("ap"); let hs=effAdd(A,"hs",w.hs,tct)+mS("hs");
   if (k.gun && dist<=5 && hs){ hs=0; info.push("5 米內無視高速"); } if (k.gun && cbOf(T).full && hs && !area){ hs=0; info.push("目標全力防禦：無視高速"); }
@@ -3677,8 +3734,8 @@ function fxCalc(who, tid, f, o={}){
   let cap;
   switch (w.k){
     case "brawl": case "melee": cap=dmg+sv+(ak==="str"?aV(c,"str")+triN(strL):0); break;
-    case "throw": cap=dmg+sv+aV(c,"str"); break;
-    case "throwH": cap=dmg+sv+aV(c,"str")+triN(strL); break;
+    case "throw": cap=V3()?dmg*2+sv:dmg+sv+aV(c,"str"); break;
+    case "throwH": cap=V3()?dmg*2+sv+triN(strL):dmg+sv+aV(c,"str")+triN(strL); break;
     case "bow": cap=dmg*2+sv+nz(w.req); break;
     case "gun": case "cannon": cap=dmg*2+sv; break;
     case "spell": cap=av+sv+dmg; break;
@@ -3693,7 +3750,7 @@ function fxCalc(who, tid, f, o={}){
   if (sk0==="lose2") info.push(`${sn} 為 0：失去 2 個成功數`);
   const dbs=(f.dbsMap&&f.dbsMap[tid]!=null)?clamp(nz(f.dbsMap[tid]),0,def.bs):mode==="single"?clamp((f.dbs===""||f.dbs==null)?def.bs:nz(f.dbs),0,def.bs):def.bs;
   const admg=area?((M.adm!==""&&M.adm!=null)?nz(M.adm)+mS("dmg"):dmg):0;
-  return {A,T,who,tid,w,M:P0.M,key:P0.key,mode,area,cat,k,dp,dpRaw,parts,br,ap,xd,def,cap,abs,dbs,dist,autoDist,hs,pa,ch,aim,cl,warn,info,sk0,isAtk,block,admg,tw,SP,ex:(()=>{ const e0=clamp(nz(w.ex)||10,8,10); let ex=e0; if (tIM.ex==="all") ex=11; else if (tIM.ex==="89") ex=Math.max(ex,10); if (ex!==e0) info.push(tIM.ex==="all"?"目標免疫加骰":"目標免疫 8、9 加骰"); return ex; })()};
+  return {halfN,A,T,who,tid,w,M:P0.M,key:P0.key,mode,area,cat,k,dp,dpRaw,parts,br,ap,xd,def,cap,abs,dbs,dist,autoDist,hs,pa,ch,aim,cl,warn,info,sk0,isAtk,block,admg,tw,SP,ex:(()=>{ const e0=clamp(nz(w.ex)||10,8,10); let ex=e0; if (tIM.ex==="all") ex=11; else if (tIM.ex==="89") ex=Math.max(ex,10); if (ex!==e0) info.push(tIM.ex==="all"?"目標免疫加骰":"目標免疫 8、9 加骰"); return ex; })()};
 }
 /* 範圍傷害的豁免 */
 function fxSave(r, s){ const T=r.T, M=r.M||{}, sv=M.save||"refl"; if (sv==="none") return null;
@@ -3724,15 +3781,16 @@ function dAlloc(n,src){ const o={b:0,l:0,a:0}; for (const g of ["a","l","b"]){ c
 function fxApplyDmg(r, D, f){ const T=r.T; let fin={b:0,l:0,a:0}, red=[];
   if (f.imm&&r.mode==="single") red=["免疫"]; else { const rr=fxReduce(T,D,{...r.w,ap:r.ap}); fin=rr.D; red=rr.log; }
   if (immOf(T).noA && fin.a){ fin={...fin,l:fin.l+fin.a,a:0}; red.push("沒有惡性傷害槽：A→L"); }
+  if (r.vx2 && fin.b+fin.l+fin.a>0){ fin={b:fin.b*2,l:fin.l*2,a:fin.a*2}; red.push("易傷：最終傷害翻倍"); }
   let xfer=null, refl=null; const tot=fin.b+fin.l+fin.a;
   if (tot>0){ const tb=Object.values(cbOf(T).buffs||{}).find(b=>b&&b.src&&b.src!==r.tid&&S.tokens[b.src]&&S.tokens[b.src].cs&&Object.values(b.eff||{}).some(e=>e&&e.tg==="tr"&&nz(e.v)>0));
     if (tb){ const pct=Math.max(...Object.values(tb.eff).filter(e=>e&&e.tg==="tr").map(e=>nz(e.v))), P=S.tokens[tb.src], n=Math.floor(tot*Math.min(pct,100)/100), moved=dAlloc(n,fin), rr=fxReduce(P,moved,{...r.w,ap:0});
       xfer={pid:tb.src,raw:moved,D:rr.D,red:rr.log,n:tb.n}; red.push(`「${tb.n}」${pct>=100?"全部":`減半取整 ${n} 點`}轉給 ${P.name}`); fin={b:0,l:0,a:0}; } }
   if (!xfer && tot>0 && !r.area && (r.cat==="melee"||r.cat==="ranged")){ const pct=effMax(T,"rfl",0); if (pct>0){ let n=Math.floor(tot*pct/100); const cap=effMax(T,"rflc",0); if (cap>0) n=Math.min(n,cap); if (n>0) refl=dAlloc(n,fin); } }
   const h0=hpOf(T), h1=hpAdd(h0,fin), st=hpState(h1), notes=[];
-  if ((fin.l*2>=h0.max || h1.a>h0.a) && (fin.l+fin.a)>0) notes.push("⚡ 符合基因鎖開啟條件");
+  if (!V3() && (fin.l*2>=h0.max || h1.a>h0.a) && (fin.l+fin.a)>0) notes.push("⚡ 符合基因鎖開啟條件");
   if (h1.a>=h1.max && h0.a<h0.max) notes.push("💀 死亡");
-  else if (h1.ok===0 && h0.ok>0) notes.push(h1.a>0?"昏迷且每輪惡化（可花 1 意志保持清醒 1 輪）":"昏迷（可花 1 意志保持清醒 1 輪）");
+  else if (h1.ok===0 && h0.ok>0) notes.push(h1.a>0&&!V3()?"昏迷且每輪惡化（可花 1 意志保持清醒 1 輪）":"昏迷（可花 1 意志保持清醒 1 輪）");
   if (h1.over) notes.push(`溢位 ${h1.over}`);
   return {fin,red,h1,st,notes,xfer,refl}; }
 function fxDoAttack(){
@@ -3759,7 +3817,7 @@ function fxDoAttack(){
       res=`${M.roll||M.rs?`攻擊 ${Math.max(r.dp,0)||"機運"}DP ${diceTxt(roll)} ${s} 成功；`:""}${SV?`${SV.name} ${SV.dp>0?SV.dp+"DP":"機運骰"} ${diceTxt(sav.roll)} ${sc} 成功；`:"無法豁免；"}傷害 ${M.rs?s:r.admg}${sc?`−${sc}`:""}${(M.rs?s:r.admg)-sc>r.cap?`（上限 ${r.cap}）`:""} → ${fmtD(D)}`;
     } else {
       if (f.cdg&&r.mode==="single"){ nat=Math.max(0,r.dp); roll={cdg:true}; } else { roll=rollPool(r.dp,r.ex); nat=roll.succ; }
-      if (r.sk0==="lose1") nat=Math.max(0,nat-1); if (r.sk0==="lose2") nat=Math.max(0,nat-2);
+      if (r.sk0==="lose1") nat=Math.max(0,nat-1); if (r.sk0==="lose2") nat=Math.max(0,nat-2); if (r.halfN) nat=Math.ceil(nat/2);
       hit=nat>0 && nat>r.dbs; const noDmg=r.cl[0]==="disarm"||r.cl[0]==="sunder";
       if (hit){ succ=nat-r.dbs+r.abs; const n=noDmg?0:Math.min(succ,r.cap); D[g]=n;
         if (w.halfA && g!=="a"){ const x=Math.floor(n/2); D[g]-=x; D.a+=x; } if (!noDmg && r.xd) D[g]+=r.xd; }
@@ -3767,7 +3825,7 @@ function fxDoAttack(){
       if (hit && r.cl[3]) res+=`；${r.cl[1]}：${r.cl[3]}`;
     }
     { const kw=String((w.kw||"")+"、"+(M.kw||"")).split(/[、,，\s]+/).filter(Boolean), im=immOf(T);
-      if (D.b+D.l+D.a>0 && kw.some(k=>im.dbl.has(k))){ D={b:D.b*2,l:D.l*2,a:D.a*2}; res+=`；目標弱點：傷害加倍`; }
+      if (D.b+D.l+D.a>0 && kw.some(k=>im.dbl.has(k))){ if (V3()) r.vx2=true; else { D={b:D.b*2,l:D.l*2,a:D.a*2}; res+=`；目標弱點：傷害加倍`; } }
       if (D.b+D.l+D.a>0 && kw.some(k=>im.up.has(k))){ D={b:0,l:D.b,a:D.l+D.a}; res+=`；目標弱點：傷害提升一級`; } }
     const tp={}; let ap0={fin:{b:0,l:0,a:0},red:[],notes:[],st:hpState(hpOf(T))};
     if (D.b+D.l+D.a>0){ ap0=fxApplyDmg(r,D,f); Object.assign(tp,{b:ap0.h1.b,l:ap0.h1.l,a:ap0.h1.a});
@@ -3842,9 +3900,9 @@ function fxAtkHtml(t,who){
   const targets=Object.entries(S.tokens).filter(([id,x])=>id!==who && (S.isGM||tokenSeen(x)));
   h+=`<div class="fx-grid">${fxSel("攻擊方式","f:atk",opts,P0.key,{wide:1})}`;
   if (mode==="single") h+=fxSel("目標","ui:tgt",[["","（選擇）"],...targets.map(([id,x])=>[id,x.name+(x.hidden?"（隱藏）":"")])],tid||"",{wide:1})+fxN(`距離（米）`,"f:dist",f.dist??"",{ph:r.T?String(r.autoDist):"自動"});
-  if (isMelee){ if (mode!=="area") h+=fxN("衝鋒（米）","f:ch",f.ch??"",{ph:"0"}); }
-  else h+=fxN("瞄準輪數","f:aim",f.aim??"",{ph:"0–5"})+fxSel("掩護物後射擊","f:conc",CONCEAL,f.conc||0);
-  if (mode==="single") h+=fxSel("特定部位","f:called",CALLED.map(x=>[x[0],x[2]?`${x[1]} −${x[2]}`:x[1]]),f.called||"")+fxSel("目標掩蔽","f:cover",COVERS,f.cover||0);
+  if (isMelee){ if (mode!=="area") h+=fxN("衝鋒（米）","f:ch",f.ch??"",{ph:"0"}); if (V3()) h+=fxN("瞄準輪數","f:aim",f.aim??"",{ph:"0–5"}); }
+  else h+=fxN("瞄準輪數","f:aim",f.aim??"",{ph:"0–5"})+(V3()?"":fxSel("掩護物後射擊","f:conc",CONCEAL,f.conc||0));
+  if (mode==="single") h+=fxSel("特定部位","f:called",CALLED_V().map(x=>[x[0],x[2]?`${x[1]} −${x[2]}`:x[1]]),f.called||"")+fxSel("目標掩蔽","f:cover",COVERS_V(),f.cover||0);
   h+=fxN("其他 DP","f:dp",f.dp??"",{ph:"±"})+fxN("其他附加成功","f:bs",f.bs??"",{ph:"0"});
   if (mode==="single" && r.T) h+=fxN(`目標宣告防禦附加成功（最多 ${r.def.bs}）`,"f:dbs",f.dbs??"",{ph:String(r.def.bs),wide:1});
   h+=`</div><div class="row fx-tight">${isMelee&&mode!=="area"?fxChk("全力一擊","f:pa",f.pa):""}${fxChk("花 1 意志 +3DP","f:wp",f.wp)}${mode==="single"?fxChk("目標花 1 意志 +3 防禦","f:twp",f.twp)+fxChk("致命攻擊（目標無助）","f:cdg",f.cdg)+fxChk("目標免疫","f:imm",f.imm):""}</div>`;
@@ -3918,7 +3976,7 @@ function fxReduce(T, D, w){ const c0=csOf(T), log=[], dt=w.dt||"phys"; D={...D};
   return {D,log}; }
 
 /* 輪轉自動處理 */
-function fxTurnEnd(e){ if (!e||!e.tid) return; fxZoneTick(e.tid,"end"); const t=S.tokens[e.tid]; if (!t||!t.cs) return; const h=hpOf(t);
+function fxTurnEnd(e){ if (!e||!e.tid) return; fxZoneTick(e.tid,"end"); const t=S.tokens[e.tid]; if (!t||!t.cs||V3()) return; const h=hpOf(t);
   if (h.ok===0 && h.a>0 && h.a<h.max){ const n={b:h.b,l:h.l,a:h.a}; if (n.l>0){ n.l--; n.a++; } else if (n.b>0){ n.b--; n.a++; }
     patchCb(e.tid,n); fxLog(`${t.name} 傷勢惡化：1 點轉為 A${n.a>=h.max?"，💀 死亡":""}`, null, e.tid); } }
 function fxTurnStart(e){ if (!e||!e.tid) return; const t=S.tokens[e.tid]; if (!t) return; const cb=cbOf(t), p={}, msgs=[];
@@ -4002,13 +4060,13 @@ function fxActHtml(t,who){
   h+=fxCondHtml(t);
   h+=fxBuffActHtml(t,who);
   h+=fxAtkHtml(t,who);
-  h+=fxGlHtml(t);
+  if (!V3()) h+=fxGlHtml(t);
   return h;
 }
 function fxCondHtml(t){ const cb=cbOf(t), conds=Object.entries(cb.conds||{}), cf=S.fx.cf;
   let h=`<h3>不良狀態／效果</h3>`;
   h+= conds.length ? `<div class="list">`+conds.map(([k,v])=>`<div class="item"><span class="nm">${esc(v.n)}${nz(v.p)?` <b class="num">${nz(v.p)}</b> 點`:""}</span><span class="meta">${nz(v.r)?`剩 ${nz(v.r)} 輪`:"持續"}</span><button class="btn sm" data-act="fxCondP" data-id="${k}" data-v="-1" aria-label="減少點數">−</button><button class="btn sm" data-act="fxCondP" data-id="${k}" data-v="1" aria-label="增加點數">＋</button><button class="btn sm warn" data-act="fxCondDel" data-id="${k}" aria-label="移除">×</button></div>`).join("")+`</div>` : `<p class="empty" style="padding:4px 0">沒有。</p>`;
-  h+=`<div class="row"><input type="text" data-fx="cf:n" list="fxCondList" placeholder="狀態名稱" value="${esc(cf.n)}" maxlength="16" style="flex:1;min-width:90px"><datalist id="fxCondList">${COND_PRESET.map(n=>`<option value="${n}">`).join("")}</datalist><input type="number" data-fx="cf:p" placeholder="點數" value="${esc(cf.p)}" style="width:62px"><input type="number" data-fx="cf:r" placeholder="輪數" value="${esc(cf.r)}" style="width:62px"><button class="btn" data-act="fxCondAdd">加</button></div>
+  h+=`<div class="row"><input type="text" data-fx="cf:n" list="fxCondList" placeholder="狀態名稱" value="${esc(cf.n)}" maxlength="16" style="flex:1;min-width:90px"><datalist id="fxCondList">${COND_PRESET_V().map(n=>`<option value="${n}">`).join("")}</datalist><input type="number" data-fx="cf:p" placeholder="點數" value="${esc(cf.p)}" style="width:62px"><input type="number" data-fx="cf:r" placeholder="輪數" value="${esc(cf.r)}" style="width:62px"><button class="btn" data-act="fxCondAdd">加</button></div>
   <p class="hint">輪數會在該角色回合開始時自動減 1，到 0 自動移除；留空表示持續。同名點數不疊加，取高。</p>`;
   return h; }
 function fxGlHtml(t){ const c=ecs(t), d=derive(c), cb=cbOf(t);
@@ -4029,14 +4087,14 @@ function fxSheetHtml(t,who){
   h+=`<h3>衍生數值</h3><div class="fx-card fx-stats">
     <span>生命 <b>${d.hp}</b></span><span>意志值 <b>${d.wp}</b></span><span>先攻 <b>${d.init}</b></span><span>速度 <b>${d.speed}</b> 米</span>
     <span>基礎防禦 <b>${d.base}</b></span><span>閃避 <b>${d.dodge}</b></span><span>洞察 <b>${d.insight}</b></span><span>防禦附加 <b>${d.legBS+nz(c.dbsB)}</b></span>
-    <span>意志檢定 <b>${d.will}</b></span><span>反射豁免 <b>${d.refl}</b></span><span>強韌豁免 <b>${d.fort}</b></span><span>敏感範圍 <b>${d.sense}</b> 米</span></div>`;
+    <span>${V3()?"意志豁免":"意志檢定"} <b>${d.will}</b></span><span>反射豁免 <b>${d.refl}</b></span><span>強韌豁免 <b>${d.fort}</b></span><span>敏感範圍 <b>${d.sense}</b> 米</span></div>`;
   h+=fxCtrSheetHtml(c)+fxTraitHtml(c,t);
   h+=`<h3>防禦裝備</h3><div class="fx-grid">${fxN("盔甲防禦","cs:armor",c.armor)}${fxN("天生防禦","cs:nat",c.nat)}${fxN("偏斜防禦","cs:defl",c.defl)}${fxN("其他防禦","cs:defO",c.defO)}${fxN("格擋武器體積","cs:shield",c.shield)}${fxN("格擋加值","cs:parryB",c.parryB)}${fxN("其他防禦附加","cs:dbsB",c.dbsB)}</div>
     <p class="hint">「格擋武器體積」只填有【格擋】特性的武器或盾，格擋時才加上。</p>`;
   h+=`<h3>減傷（依結算順序）</h3><div class="fx-grid">${fxN("傷害忽略","cs:ign",c.ign)}${fxN("硬度","cs:hard",c.hard)}${fxN("物理吸收","cs:absP",c.absP)}${fxN("全傷害吸收","cs:absA",c.absA)}${fxN("傷害減免 DR","cs:dr",c.dr)}${fxN("能量抗力","cs:er",c.er)}${fxN("傷害抵消","cs:neg",c.neg)}${fxN("能量易傷 +X","cs:vulX",c.vulX)}</div>
     <div class="row fx-tight">${fxChk("【防彈】","cs:bp",c.bp)}${fxChk("能量易傷（×2）","cs:vul",c.vul)}</div>`;
   h+=`<h3>其他修正與資源</h3><div class="fx-grid">${fxN("生命 +","cs:hpB",c.hpB)}${fxN("意志值 +","cs:wpB",c.wpB)}${fxN("先攻 +","cs:initB",c.initB)}${fxN("速度 +","cs:spdB",c.spdB)}${fxN("基礎防禦 +","cs:baseB",c.baseB)}${fxN("閃避 +","cs:dodgeB",c.dodgeB)}${fxN("洞察 +","cs:insB",c.insB)}${fxN("反射豁免 +","cs:reflB",c.reflB)}${fxN("強韌豁免 +","cs:fortB",c.fortB)}
-    <label><span>能量池名稱</span><input type="text" data-fx="cs:enName" value="${esc(c.enName||"")}" maxlength="10" placeholder="能量池"></label>${fxN("能量池上限","cs:enMax",c.enMax)}${fxN("基因鎖一階熟練","cs:gl1p",c.gl1p)}${fxN("基因鎖二階熟練","cs:gl2p",c.gl2p)}</div>`;
+    <label><span>能量池名稱</span><input type="text" data-fx="cs:enName" value="${esc(c.enName||"")}" maxlength="10" placeholder="能量池"></label>${fxN("能量池上限","cs:enMax",c.enMax)}${V3()?"":fxN("基因鎖一階熟練","cs:gl1p",c.gl1p)+fxN("基因鎖二階熟練","cs:gl2p",c.gl2p)}</div>`;
   h+=`<h3>武器與攻擊方式</h3>`;
   for (const id of wids){ const w=wl[id], k=WK[w.k]||WK.melee;
     h+=`<div class="fx-card"><div class="row" style="margin:0 0 6px"><input type="text" data-fx="w:${id}.n" value="${esc(w.n||"")}" maxlength="20" placeholder="名稱" style="flex:1"><button class="btn sm warn" data-act="fxWDel" data-id="${id}" aria-label="刪除武器">×</button></div><div class="fx-grid">
@@ -4065,7 +4123,7 @@ function fxDiceHtml(t){ const f=S.fx.f, c=t?ecs(t):{}, d=t&&t.cs?derive(c):null;
   const L=S.fx.lastRoll; if (L) h+=`<div class="fx-card"><div class="row" style="margin:0"><b>${esc(L.label)}</b><span class="fx-big num" style="margin-left:auto">${L.total}</span><span class="meta">${L.init?"":"成功"}</span></div><div class="dice">${L.init?L.txt:diceHtml(L.roll)}</div>${L.crit?`<p class="err">大失敗！</p>`:""}</div>`;
   return h; }
 function fxLogHtml(){
-  let h=`${S.isGM?`<div class="row">${fxChk("公開敵人數值給玩家","cfg:fxReveal",S.cfg.fxReveal)}${fxChk("傷勢減值（可選規則）","cfg:fxWound",S.cfg.fxWound)}${fxChk("戰棋模式（宣告後等目標與連鎖回應）","cfg:fxTac",S.cfg.fxTac)}</div>`:""}<h3>戰鬥紀錄</h3>`;
+  let h=`<div class="row fx-tight"><span class="chip">規則版本 ${RVER()}</span>${S.isGM?`<label class="switch">切換 <select data-fx="rv:ver"><option value="2.35" ${V3()?"":"selected"}>2.35</option><option value="3.26" ${V3()?"selected":""}>3.26</option></select></label>`:""}</div>${S.isGM?`<div class="row">${fxChk("公開敵人數值給玩家","cfg:fxReveal",S.cfg.fxReveal)}${fxChk("傷勢減值（可選規則）","cfg:fxWound",S.cfg.fxWound)}${fxChk("戰棋模式（宣告後等目標與連鎖回應）","cfg:fxTac",S.cfg.fxTac)}</div>`:""}<h3>戰鬥紀錄</h3>`;
   if (!S.clog.length) return h+`<p class="empty">還沒有紀錄。</p>`;
   h+=`<div class="list fx-log">`+S.clog.slice(0,80).map(e=>`<div class="item"><span class="meta">${new Date(e.at).toLocaleTimeString("zh-TW",{hour:"2-digit",minute:"2-digit"})}・${esc(e.by)}</span><div style="white-space:pre-line">${esc(S.isGM&&e.g?e.g:e.t)}</div>${e.d?`<details><summary class="hint">詳細</summary><div class="hint">${esc(S.isGM&&e.dg?e.dg:e.d)}</div></details>`:""}</div>`).join("")+`</div>`;
   if (S.isGM) h+=`<div class="row"><button class="btn warn" data-act="fxLogClear">清空紀錄</button></div>`;
@@ -4197,6 +4255,7 @@ function fxChange(el){
   if (scope==="f"){ S.fx.f={...S.fx.f,[path]:v}; if (path==="atk"){ S.fx.atkSel={}; S.fx.center=""; S.fx.last=null; } renderPanel(); return; }
   if (scope==="cf"){ S.fx.cf={...S.fx.cf,[path]:v}; return; }
   if (scope==="cfg"){ if (S.isGM) patchCfg({[path]:v||null}); renderPanel(); return; }
+  if (scope==="rv"){ if (S.isGM && (v==="2.35"||v==="3.26")){ S.rver=v; w(ref(`${R}/rver`).set(v)); fxLog(`規則版本切換為 ${v}`); } renderPanel(); draw(); return; }
   const who=fxWho(), t=S.tokens[who]; if (!t || !canControl(t)) return;
   if (scope==="cs"){ patchCs(who, setPath(t.cs, path, v)); renderPanel(); return; }
   if (scope==="bf"){ if (!(t.cs.bf||{})[path.split(".")[0]]) return; patchCs(who, setPath(t.cs, "bf."+path, (typeof v==="number"||v)?v:(path.endsWith(".v")?0:v))); renderPanel(); return; }
@@ -4431,7 +4490,6 @@ function openCharProfile(initId){
   render();
 }
 $("#btnChar").onclick = () => openCharProfile();
-
 /* ============ 存檔 ============ */
 async function saveSnapshot(){
   const name=($("#sName").value||"").trim().slice(0,40)||`存檔 ${new Date().toLocaleString("zh-TW")}`;
@@ -4580,6 +4638,7 @@ function renderHome(msg){
     html+=`<h3>開新房間（GM）</h3>
     <label class="fld"><span>房間名稱</span><input type="text" id="hTitle" maxlength="40" placeholder="例如：輪迴之境 第三章"></label>
     <label class="fld"><span>GM 密碼（至少 4 個字，進 GM 身分時要用）</span><input type="password" id="hPw" autocomplete="new-password"></label>
+    <label class="fld"><span>規則版本</span><select id="hVer"><option value="3.26">無限恐怖 TRPG 3.26</option><option value="2.35">無限恐怖 TRPG 2.35</option></select></label>
     <label class="fld"><span>初始地圖</span><select id="hMap">${MAP_PRESETS.map(p=>`<option value="${p.id}">${esc(p.name)}（${p.cols}×${p.rows}）</option>`).join("")}</select></label>
     <div class="row" style="justify-content:flex-end"><button class="btn gm" data-h="create">建立房間</button></div>
     <h3>加入房間</h3>
@@ -4617,7 +4676,7 @@ function renderHome(msg){
         let code=roomCode(); for (let i=0;i<4;i++){ const ex=await fb.ref(`rooms/${code}/meta`).once("value"); if(!ex.exists()) break; code=roomCode(); }
         const gmHash=await hashStr(`${code}:gm:${pw}`);
         const pr=MAP_PRESETS.find(x=>x.id===$("#hMap").value)||MAP_PRESETS[0], {cfg:pc,image}=await presetCfgAsync(pr,(Math.random()*1e9)|0);
-        const room={meta:{title,gmHash,created:Date.now()}, cfg:{...DEFAULT_CFG,...pc,title}, tokens:defaultPCs(1)};
+        const room={meta:{title,gmHash,created:Date.now()}, cfg:{...DEFAULT_CFG,...pc,title}, tokens:defaultPCs(1), rver:($("#hVer")||{}).value==="2.35"?"2.35":"3.26"};
         if (image) room.images={[image.id]:{data:image.data, at:Date.now()}};
         if (pc.walls){ const ids=Object.keys(room.tokens), fl=[]; for (let i=0;i<pc.walls.length && fl.length<ids.length;i++) if (pc.walls[i]==="0"){ const x=i%pc.cols, y=Math.floor(i/pc.cols); if (!fl.some(([a,b])=>Math.abs(a-x)<2&&Math.abs(b-y)<1)) fl.push([x,y]); }
           ids.forEach((id,i)=>{ if (fl[i]){ room.tokens[id].x=fl[i][0]; room.tokens[id].y=fl[i][1]; } }); }
@@ -4662,6 +4721,7 @@ function subscribeRoom(){
     updateHud(); renderPanel(); draw(); if (f4){ f4=false; done(); }
   });
   listen(`${R}/fxpend`, v=>{ fxPendSync(v); if (S.tab==="fight") renderPanel(); });
+  listen(`${R}/rver`, v=>{ S.rver=v==="3.26"?"3.26":"2.35"; if (S.tab==="fight") renderPanel(); });
   listen(`${R}/clog`, v=>{ S.clog=Object.entries(v||{}).map(([id,e])=>({id,...e})).filter(e=>e&&e.at).sort((a,b)=>b.at-a.at); if (S.tab==="fight" && S.fx.sub==="log") renderPanel(); });
   listen(`${R}/music`, v=>{ M.state = v && v.kind && v.src ? v : null; applyMusic(); if (S.tab==="music") renderPanel(); });
   listen(`${R}/playlist`, v=>{ M.playlist=v||{}; if (S.tab==="music") renderPanel(); });
