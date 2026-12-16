@@ -474,9 +474,8 @@ const DC = (() => {
     lsSet("bm-dc", null);
     S.me = ls("bm-dev") || (()=>{ const v="d"+uid(); lsSet("bm-dev",v); return v; })();
     syncBtn();
-    if (S.online) ref(`${R}/presence/${S.me}`).update({name:S.myName||"?",role:S.isGM?"gm":"player",at:Date.now()}).catch(()=>{});
-    if ($("#home").classList.contains("open")) renderHome();
-    if ($("#gate").classList.contains("open")) openGate();
+    if (S.online){ if ($("#home").classList.contains("open")) renderHome(); else openGate(); }
+    else if ($("#home").classList.contains("open")) renderHome();
     toast("已登出 Discord");
   }
   async function handleCallback(){
@@ -4477,11 +4476,22 @@ $("#btnRole").onclick=()=>openGate();
 function gateMineText(){ const mine=Object.values(S.tokens).filter(t=>t.ownerId===S.me); return mine.length?`歡迎回來！你控制：${mine.map(t=>t.name).join("、")}`:"進入後到「認領」挑一個角色。換了手機的話，可以用取回碼拿回棋子。"; }
 function openGate(err){
   const g=$("#gate");
+  const dc=DC.get();
+  if (!dc){
+    g.innerHTML=`<div class="gate-card"><h2>${esc(S.cfg.title||"戰術地圖")}</h2><p class="hint">房間代碼 <span class="code">${esc(S.room)}</span></p>
+    <p class="hint">本房間需要 <b>Discord 登入</b> 才能進入，登入後會自動認出你的角色與資料。</p>
+    <button type="button" class="btn dc" data-dc="login" style="width:100%;padding:12px;font-size:16px;margin:8px 0">使用 Discord 登入</button>
+    <p class="err" id="gErr">${esc(err||"")}</p>
+    <div class="row" style="justify-content:flex-end;margin-top:8px"><button class="btn" data-role="home">回到房間列表</button></div></div>`;
+    g.classList.add("open");
+    g.onclick=e=>{ const b=e.target.closest("button[data-role]"); if(b&&b.dataset.role==="home") goHome(); };
+    return;
+  }
   const remembered = ls("bm-gm-"+S.room);
   const gmOk = remembered && S.meta && remembered===S.meta.gmHash;
   g.innerHTML=`<div class="gate-card"><h2>${esc(S.cfg.title||"戰術地圖")}</h2><p class="hint">房間代碼 <span class="code">${esc(S.room)}</span></p>
   ${DC.barHtml()}
-  <label class="fld"><span>你的名字</span><input type="text" id="gName" value="${esc(S.myName)}" maxlength="16" placeholder="例如：小明"></label>
+  <label class="fld"><span>你的名字</span><input type="text" id="gName" value="${esc(S.myName||dc.name)}" maxlength="16" placeholder="例如：小明"></label>
   <button class="choice pl" data-role="player"><b>我是玩家</b><span id="gMine">${esc(gateMineText())}</span></button>
   <button class="choice gm" data-role="gm"><b>我是 GM</b><span>${gmOk?"這台裝置已記住 GM 身分。":"需要輸入開房時設定的 GM 密碼。"}</span></button>
   <div id="gmPwBox" hidden><label class="fld"><span>GM 密碼</span><input type="password" id="gPw" autocomplete="current-password"></label><div class="row" style="justify-content:flex-end"><button class="btn gm" data-role="gmpw">以 GM 進入</button></div></div>
@@ -4551,6 +4561,11 @@ function renderHome(msg){
         <label class="fld"><span>資料庫網址</span><input type="url" id="hDb" placeholder="https://xxxx-default-rtdb.firebasedatabase.app" value="${esc(DB_URL)}"></label>
         <div class="row" style="justify-content:space-between"><a class="btn" href="https://console.firebase.google.com/" target="_blank" rel="noopener noreferrer" style="text-decoration:none">前往 Firebase 官網 ↗</a><button class="btn primary" data-h="setdb">連線</button></div>
       </details>`;
+  } else if (!DC.get()){
+    html+=`<h3>線上跑團請先登入</h3>
+    <p class="hint">使用 Discord 帳號登入後即可開新房間或加入朋友的房間，跨裝置自動認出你的角色。</p>
+    <button type="button" class="btn dc" data-dc="login" style="width:100%;padding:12px;font-size:16px;margin:6px 0 12px">使用 Discord 登入</button>
+    <div class="row" style="justify-content:flex-end;margin-top:10px"><button class="btn" data-h="solo">單機模式</button></div>`;
   } else {
     html+=`<h3>開新房間（GM）</h3>
     <label class="fld"><span>房間名稱</span><input type="text" id="hTitle" maxlength="40" placeholder="例如：輪迴之境 第三章"></label>
