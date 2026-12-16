@@ -98,11 +98,13 @@ canvas{display:block;width:100%;height:100%}
 #sheet.open{display:flex;animation:sheetIn .18s ease-out}
 @keyframes sheetIn{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
 @media (min-width:820px){#sheet{left:auto;top:0;bottom:0;width:352px;max-height:none;border-radius:0;border-top:0;border-left:1px solid var(--line)} @keyframes sheetIn{from{opacity:0;transform:translateX(12px)}to{opacity:1;transform:none}}}
-.sheet-head{display:flex;gap:4px;padding:8px 10px;border-bottom:1px solid var(--line);align-items:center;overflow-x:auto}
+.sheet-head{display:flex;gap:4px;padding:8px 10px;border-bottom:1px solid var(--line);align-items:center}
+.sheet-tabs{flex:1;min-width:0;display:flex;gap:4px;overflow-x:auto;scrollbar-width:none}
+.sheet-tabs::-webkit-scrollbar{display:none}
 .tab{border:1px solid transparent;background:none;font:inherit;font-size:13px;padding:6px 10px;border-radius:8px;color:var(--ink-2);cursor:pointer;white-space:nowrap;transition:background .15s,color .15s}
 .tab:hover{color:var(--ink);background:var(--chip)}
 .tab[aria-selected="true"]{background:var(--chip);border-color:var(--line);color:var(--ink);font-weight:700}
-.close{margin-left:auto;border:0;background:none;color:var(--ink-2);font-size:22px;line-height:1;cursor:pointer;padding:2px 8px;border-radius:6px}
+.close{flex:0 0 auto;border:0;background:none;color:var(--ink-2);font-size:22px;line-height:1;cursor:pointer;padding:2px 8px;border-radius:6px}
 .close:hover{background:var(--chip);color:var(--ink)}
 .sheet-body{overflow:auto;padding:14px 15px 20px}
 .sheet-body h3{font-size:13px;letter-spacing:.04em;text-transform:uppercase;margin:16px 0 8px;color:var(--brass);font-weight:700;display:flex;align-items:center;gap:6px}
@@ -312,7 +314,7 @@ const SIZES = [
 const FOOT = Object.fromEntries(SIZES.map(s => [s.k, s.f]));
 const PALETTE = ["#3f8f96","#c2563f","#7a63b8","#4f9a4a","#c49a2c","#b84f86","#4a6fb0","#8a8f86"];
 const MAX_GRID = 120;
-function defaultPCs(startN){ const o={}; for (let i=0;i<5;i++) o["pc"+uid()]={name:`角色${startN+i}`,size:"medium",color:PALETTE[i],vision:20,claimable:true,hidden:false,x:2+i*2,y:2,at:Date.now()+i,createdBy:"gm"}; return o; }
+function defaultPCs(startN, count=5){ const o={}; for (let i=0;i<count;i++) o["pc"+uid()]={name:`角色${startN+i}`,size:"medium",color:PALETTE[i%PALETTE.length],vision:20,claimable:true,hidden:false,x:1+(i%5)*2,y:2+Math.floor(i/5)*2,at:Date.now()+i,createdBy:"gm"}; return o; }
 const DEFAULT_CFG = {cols:12, rows:40, meters:2, fog:false, shareVision:true, walls:"", reveal:"", bgId:null, title:"戰術地圖"};
 
 /* ============ 小工具 ============ */
@@ -1269,10 +1271,11 @@ function doMovePrev(){ const mp=movePrev(); S.movePrev=null; if (!mp) return; co
 function clearSel(){ S.sel=null; S.selTpl=null; S.selArrow=null; S.movePrev=null; renderPanel(); draw(); }
 function cancelGesture(){ S.bgDraft=null; if (S.drag){ S.drag=null; sendDrag(null); } clearInterval(holdTimer); S.tplDrag=null; S.draft=null; S.arrowDraft=null; S.paint=null; gesture=null; }
 function unbindTpl(id){ const st=S.templates[id]; if(!st) return; let g=normT(st); const [bx,by]=bindShift(g); g=shiftT(g,bx,by); delete g.bind; putTemplate(id,g); toast("已解除綁定"); renderPanel(); }
-function addDefaultPCs(){
+function addDefaultPCs(count=5){
+  const cnt=clamp(Math.round(+count||5),1,20);
   const n=Object.values(S.tokens).filter(t=>/^角色\d+$/.test(t.name||"")).length+1;
-  const free=[]; for (const [id,t] of Object.entries(defaultPCs(n))){ let y=2; while (y<S.cfg.rows-1 && Object.values(S.tokens).some(o=>Math.abs(o.x-t.x)<1&&Math.abs(o.y-y)<1)) y++; putToken(id,{...t,y:Math.min(y,S.cfg.rows-1),x:Math.min(t.x,S.cfg.cols-1)}); free.push(id); }
-  toast("已新增 5 個可認領角色");
+  for (const [id,t] of Object.entries(defaultPCs(n,cnt))){ let y=t.y; while (y<S.cfg.rows-1 && Object.values(S.tokens).some(o=>Math.abs(o.x-t.x)<1&&Math.abs(o.y-y)<1)) y++; putToken(id,{...t,y:Math.min(y,S.cfg.rows-1),x:Math.min(t.x,S.cfg.cols-1)}); }
+  toast(`已新增 ${cnt} 個可認領角色`);
 }
 function deleteTokenFull(id){ removeFromCombat(id); for (const [aid,a] of Object.entries(S.arrows)) if ((a.from&&a.from.tid===id)||(a.to&&a.to.tid===id)) delArrow(aid); for (const [tid,t] of Object.entries(S.templates)) if (t.bind && t.bind.tid===id) delTemplate(tid); delToken(id); }
 cv.addEventListener("pointerup", endPointer);
@@ -1463,7 +1466,7 @@ function renderPanel(){
   if (ae && $("#sheetBody").contains(ae) && ae.matches("input[type=text],input[type=number]")) { panelDirty=true; return; }
   panelDirty=false;
   const tabs=tabsFor(); if(!tabs.some(t=>t[0]===S.tab)) S.tab="token";
-  $("#tabs").innerHTML = tabs.map(([k,n])=>`<button class="tab" role="tab" data-tab="${k}" aria-selected="${S.tab===k}">${n}</button>`).join("") + `<button class="sheet-exp" data-exp aria-label="展開或收合面板" title="展開／收合">${$("#sheet").classList.contains("full")?"⤡":"⤢"}</button><button class="close" aria-label="關閉面板" data-close>×</button>`;
+  $("#tabs").innerHTML = `<div class="sheet-tabs">${tabs.map(([k,n])=>`<button class="tab" role="tab" data-tab="${k}" aria-selected="${S.tab===k}">${n}</button>`).join("")}</div><button class="sheet-exp" data-exp aria-label="展開或收合面板" title="展開／收合">${$("#sheet").classList.contains("full")?"⤡":"⤢"}</button><button class="close" aria-label="關閉面板" data-close>×</button>`;
   const body=$("#sheetBody");
   body.innerHTML = S.tab==="token"?panelToken() : S.tab==="players"?panelPlayers() : S.tab==="init"?panelInit() : S.tab==="map"?panelMap() : S.tab==="music"?panelMusic() : S.tab==="pats"?panelPats() : S.tab==="fight"?panelFight() : panelSaves();
 }
@@ -1522,7 +1525,7 @@ function panelPlayers(){
   const open=Object.entries(S.tokens).filter(([,t])=>t.claimable&&!t.ownerId&&!t.hidden);
   const others=Object.entries(S.tokens).filter(([,t])=>t.ownerId&&t.ownerId!==S.me&&!t.hidden);
   let h="";
-  if (S.isGM) h+=`<p class="hint">你是 GM，可以移動所有棋子。在棋子面板勾選「開放玩家認領」後，玩家就能在這裡挑一個。</p><div class="row"><button class="btn gm" data-act="addPCs">新增 5 個可認領角色</button></div>`;
+  if (S.isGM) h+=`<p class="hint">你是 GM，可以移動所有棋子。在棋子面板勾選「開放玩家認領」後，玩家就能在這裡挑一個。</p><div class="row"><input type="number" id="pcCount" class="num" inputmode="numeric" min="1" max="20" value="5" style="width:68px" aria-label="部署數量"><button class="btn gm" data-act="addPCs">部署可認領角色</button></div>`;
   else h+=`<div class="row"><label>你的名字</label><span><b>${esc(S.myName||"未設定")}</b></span><button class="btn" data-act="rename">改名</button></div>`;
   h+=`<h3>我的棋子</h3>`;
   h+= mine.length ? `<div class="list">`+mine.map(([id,t])=>`<div class="item">${tokDot(t)}<span class="nm">${esc(t.name)}${isCreator(t)?' <span class="meta">（召喚）</span>':""}</span><button class="btn gm" data-act="charProfile" data-id="${id}">資料</button><button class="btn" data-act="focus" data-id="${id}">定位</button>${isCreator(t)?"":`<button class="btn" data-act="releaseId" data-id="${id}">放棄</button>`}</div>`).join("")+`</div>` : `<p class="empty">還沒有。從下面挑一個認領。</p>`;
@@ -1643,7 +1646,7 @@ body.addEventListener("click", async e => {
   if (a==="unbindTpl") unbindTpl(S.selTpl);
   if (a==="tImgPick"){ const i=$("#tImg"); if (i) i.click(); }
   if (a==="tImgRm"){ const t=S.tokens[S.sel]; if (t && canControl(t)){ patchToken(S.sel,{img:null}); renderPanel(); } }
-  if (a==="addPCs"){ addDefaultPCs(); renderPanel(); }
+  if (a==="addPCs"){ addDefaultPCs($("#pcCount")?.value); renderPanel(); }
   if (a==="dup"){ const t=S.tokens[S.sel]; const nid=uid(); const n={...t,name:t.name+"'",at:Date.now()}; delete n.ownerId; delete n.ownerName; delete n.pinHash; [n.x,n.y]=snapToken(n,t.x+(FOOT[t.size]||1)*1.5,t.y+(FOOT[t.size]||1)/2); putToken(nid,n); S.sel=nid; renderPanel(); }
   if (a==="releaseId") releaseToken(id);
   if (a==="claim") claim(id);
