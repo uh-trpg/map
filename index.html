@@ -4259,10 +4259,13 @@ function openCharProfile(initId){
     const t=curId && S.tokens[curId];
     if (!t){
       const open=Object.entries(S.tokens).filter(([,x])=>x.claimable&&!x.ownerId&&!x.hidden);
+      const rec=Object.entries(S.tokens).filter(([,x])=>x.ownerId&&x.ownerId!==S.me&&!x.hidden&&x.pinHash);
       m.innerHTML=`<div class="gate-card char-card">
         <div class="char-head"><h2 style="margin:0;flex:1">角色資料</h2><button class="close" data-cp="close" aria-label="關閉">×</button></div>
-        <p class="hint">你目前還沒有控制任何角色。先從下方認領一個角色，就能在這裡統一填寫名字、頭像、屬性、技能與武器！</p>
+        <p class="hint">你目前還沒有控制任何角色。認領新角色，或用取回碼拿回原本的角色！</p>
+        <h3>可認領的新角色</h3>
         ${open.length?`<div class="list">${open.map(([id,x])=>`<div class="item">${tokDot(x)}<span class="nm">${esc(x.name)}</span><button class="btn gm" data-cp="claim" data-id="${id}">認領並填寫資料</button></div>`).join("")}</div>`:`<p class="empty">目前沒有開放認領的角色，請先請 GM 開放棋子。</p>`}
+        ${rec.length?`<h3>換裝置了？取回我之前的角色</h3><div class="list">${rec.map(([id,x])=>`<div class="item">${tokDot(x)}<span class="nm">${esc(x.name)}</span><span class="meta">${esc(nameOf(x.ownerId))}</span><button class="btn primary" data-cp="reclaim" data-id="${id}">輸入取回碼</button></div>`).join("")}</div>`:""}
         <div class="row" style="justify-content:flex-end;margin-top:14px"><button class="btn" data-cp="close">關閉</button></div>
       </div>`;
       m.classList.add("open"); return;
@@ -4327,6 +4330,7 @@ function openCharProfile(initId){
     const a=b.dataset.cp, id=b.dataset.id;
     if (a==="close") return close();
     if (a==="claim"){ close(); await claim(id); return; }
+    if (a==="reclaim"){ close(); await reclaim(id); if (S.tokens[id]?.ownerId===S.me) openCharProfile(id); return; }
     if (!curId || !S.tokens[curId]) return;
     const t=S.tokens[curId], c=csOf(t);
     if (a==="imgPick"){ const f=$("#cpImgFile"); if (f) f.click(); return; }
