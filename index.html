@@ -614,8 +614,15 @@ function normT(t){
     const n={...t, cx:(x0+x1+1)/2, cy:(y0+y1+1)/2, w:x1-x0+1, h:y1-y0+1, ang:t.ang||0};
     delete n.x0; delete n.x1; delete n.y0; delete n.y1; return n;
   }
+  if (t.shape==="circle"||t.shape==="cone"||t.shape==="line"){ // 範圍一律鎖在格子中央、方向 45° 一格，避免微調多吃格子
+    const n={...t, ox:Math.floor(t.ox)+0.5, oy:Math.floor(t.oy)+0.5}; if (t.shape!=="circle") n.ang=Math.round((t.ang||0)/(Math.PI/4))*(Math.PI/4); return n; }
+  if (t.shape==="rect" && t.ang) return {...t, ang:Math.round(t.ang/(Math.PI/4))*(Math.PI/4)};
   return t;
 }
+function cellEdgePath(cells,s){ const set=new Set(cells.map(([x,y])=>x+","+y)), has=(x,y)=>set.has(x+","+y);
+  for (const [x,y] of cells){ const X=x*s, Y=y*s;
+    if (!has(x,y-1)){ ctx.moveTo(X,Y); ctx.lineTo(X+s,Y); } if (!has(x,y+1)){ ctx.moveTo(X,Y+s); ctx.lineTo(X+s,Y+s); }
+    if (!has(x-1,y)){ ctx.moveTo(X,Y); ctx.lineTo(X,Y+s); } if (!has(x+1,y)){ ctx.moveTo(X+s,Y); ctx.lineTo(X+s,Y+s); } } }
 /* 自訂範圍：以 45° 為單位在方形環上旋轉（直線、對角線都能精準對應） */
 function ringRot(dx,dy,k){
   const r=Math.max(Math.abs(dx),Math.abs(dy)); k=((k%8)+8)%8; if (!r || !k) return [dx,dy];
@@ -636,7 +643,7 @@ function tokPos(id){
 function bindShift(g){ if (!g.bind) return [0,0]; const p=tokPos(g.bind.tid); return p ? [p.x-g.bind.ax, p.y-g.bind.ay] : [0,0]; }
 function effT(id,t){ // 實際顯示的位置（含拖曳中與綁定偏移）
   const g = (S.tplDrag && S.tplDrag.id===id) ? S.tplDrag.geom : normT(t);
-  const [bx,by]=bindShift(g); return (bx||by) ? shiftT(g,bx,by) : g;
+  const [bx,by]=bindShift(g); return normT((bx||by) ? shiftT(g,bx,by) : g);
 }
 function tplHandle(g){
   if (g.shape==="pat"){ const d=patReach(g.cells)+0.9; return [g.ox+Math.cos(g.ang)*d, g.oy+Math.sin(g.ang)*d]; }
@@ -859,17 +866,9 @@ function paint(){
     ctx.fillStyle=hexA(col, selected?.42:.32);
     for (const [x,y] of tplCells(t)){ ctx.fillRect(x*s,y*s,s,s); hitCells.add(x+","+y); }
     ctx.beginPath();
-    if (t.shape==="rect"){ const a=t.ang||0, ux=Math.cos(a), uy=Math.sin(a), hw=t.w/2*s, hh=t.h/2*s, cx=t.cx*s, cy=t.cy*s;
-      const pts=[[-hw,-hh],[hw,-hh],[hw,hh],[-hw,hh]].map(([px,py])=>[cx+px*ux-py*uy, cy+px*uy+py*ux]);
-      ctx.moveTo(...pts[0]); for (let i=1;i<4;i++) ctx.lineTo(...pts[i]); ctx.closePath(); }
-    else if (t.shape==="pat"){ for (const [x,y] of tplCells(t)) ctx.rect(x*s+1.5,y*s+1.5,s-3,s-3);
+    if (t.shape==="pat"){ for (const [x,y] of tplCells(t)) ctx.rect(x*s+1.5,y*s+1.5,s-3,s-3);
       if (t.id==="__draft"){ const [hx,hy]=tplHandle(t); ctx.moveTo(t.ox*s,t.oy*s); ctx.lineTo(hx*s,hy*s); } }
-    else { const r=t.len/S.cfg.meters*s;
-      if (t.shape==="circle") ctx.arc(t.ox*s,t.oy*s,r,0,Math.PI*2);
-      else if (t.shape==="cone"){ const h=t.spread*Math.PI/360; ctx.moveTo(t.ox*s,t.oy*s); ctx.arc(t.ox*s,t.oy*s,r,t.ang-h,t.ang+h); ctx.closePath(); }
-      else { const ww=(t.width||1)/2*s, ux=Math.cos(t.ang), uy=Math.sin(t.ang), px=-uy*ww, py=ux*ww, ex=t.ox*s+ux*r, ey=t.oy*s+uy*r;
-        ctx.moveTo(t.ox*s+px,t.oy*s+py); ctx.lineTo(ex+px,ey+py); ctx.lineTo(ex-px,ey-py); ctx.lineTo(t.ox*s-px,t.oy*s-py); ctx.closePath(); }
-    }
+    else cellEdgePath(tplCells(t),s);
     ctx.strokeStyle=col; ctx.lineWidth=2; ctx.setLineDash(t.id==="__draft"?[6,4]:[]); ctx.stroke();
     if (selected){ ctx.strokeStyle="#fff"; ctx.lineWidth=1.5; ctx.setLineDash([4,4]); ctx.stroke(); }
     ctx.setLineDash([]);
@@ -912,6 +911,7 @@ function paint(){
     if (S.arrowDraft) drawArrow(S.arrowDraft, s, {draft:true});
     if (arr.length || S.arrowDraft) keepAnimating();
   }
+  if (S.aim) aimDraw(s);
   if (S.drag && S.drag.moved){
     const t=S.tokens[S.drag.id]; if (t){ const f=FOOT[t.size]||1;
     lineLabel((S.drag.startX+f/2)*s,(S.drag.startY+f/2)*s,(S.drag.x+f/2)*s,(S.drag.y+f/2)*s, fmtM(gridDist(S.drag.x-S.drag.startX, S.drag.y-S.drag.startY))); }
@@ -1144,6 +1144,7 @@ cv.addEventListener("pointerdown", e => {
   if (pointers.size===2){ cancelGesture(); const [a,b]=[...pointers.values()]; gesture={type:"pinch",d:Math.hypot(a.x-b.x,a.y-b.y)||1,mx:(a.x+b.x)/2,my:(a.y+b.y)/2,s:S.view.s,vx:S.view.x,vy:S.view.y}; return; }
   if (pointers.size>2) return;
   const [wx,wy]=s2w(e.offsetX,e.offsetY), tool = e.button===2 ? "select" : S.tool; // 右鍵＝暫時用選取
+  if (S.aim && e.button!==1){ if (e.button===2){ aimCancel(); return; } gesture={type:"aim"}; aimUpdate(wx,wy); return; }
   if (e.button===1){ gesture=panG(e); gesture.tap=true; gesture.midDeselect=true; return; } // 中鍵：點一下取消選取，拖曳平移
   if (tool==="bg" && S.isGM && bgImg){ const b=bgFields(); S.bgDraft={...b}; gesture={type:"bgmove",sx:wx,sy:wy,b}; draw(); return; }
   if (tool==="select"){
@@ -1188,7 +1189,7 @@ cv.addEventListener("pointerdown", e => {
   if (["circle","cone","line","rect"].includes(tool)){
     const color=myColor();
     if (tool==="rect"){ const x=Math.floor(wx), y=Math.floor(wy); S.draft={shape:"rect",x0:x,y0:y,x1:x,y1:y,color}; }
-    else { const ox = tool==="circle"? Math.round(wx) : Math.round(wx*2)/2, oy = tool==="circle"? Math.round(wy) : Math.round(wy*2)/2;
+    else { const ox = Math.floor(wx)+0.5, oy = Math.floor(wy)+0.5;
       S.draft={shape:tool,ox,oy,ang:0,len:S.cfg.meters,spread:S.coneAngle,width:1,color}; }
     gesture={type:"tpl",sx:wx,sy:wy,moved:false}; draw(); return;
   }
@@ -1206,6 +1207,7 @@ let hoverTok=null, hoverCell=null;
 cv.addEventListener("pointerleave", ()=>{ if (hoverTok||hoverCell){ hoverTok=null; hoverCell=null; draw(); } });
 cv.addEventListener("pointermove", e => {
   const [wx,wy]=s2w(e.offsetX,e.offsetY);
+  if (S.aim && (!gesture || gesture.type==="aim")){ aimUpdate(wx,wy); return; }
   if (!gesture && e.pointerType==="mouse"){
     const ht=hitToken(wx,wy), cx=Math.floor(wx), cy=Math.floor(wy), hc=(cx>=0&&cy>=0&&cx<S.cfg.cols&&cy<S.cfg.rows)?(cx+","+cy):null;
     if (ht && ht!==hoverTok) SFX.hover();
@@ -1270,6 +1272,7 @@ cv.addEventListener("pointermove", e => {
 function endPointer(e){
   pointers.delete(e.pointerId);
   if (!gesture) return;
+  if (gesture.type==="aim"){ gesture=null; aimConfirm(); return; }
   if (gesture.type==="pinch"){ if (pointers.size===0) gesture=null; return; }
   if (gesture.type==="bgmove"){ const d=S.bgDraft; S.bgDraft=null; if (d && (d.bgX!==gesture.b.bgX || d.bgY!==gesture.b.bgY)) patchCfg(d); renderPanel(); }
   if (gesture.type==="drag" && S.drag){
@@ -1355,6 +1358,7 @@ cv.addEventListener("wheel", e => {
 },{passive:false});
 window.addEventListener("keydown", e => {
   if (e.target.matches("input,select,textarea") || $("#modal").classList.contains("open")) return;
+  if (e.key==="Escape" && S.aim){ aimCancel(); return; }
   if (e.key==="Delete"||e.key==="Backspace"){
     if (S.selArrow && canDeleteArrow(S.arrows[S.selArrow])) { delArrow(S.selArrow); renderPanel(); }
     else if (S.selTpl && canDeleteTpl(S.templates[S.selTpl])) { delTemplate(S.selTpl); S.selTpl=null; renderPanel(); }
@@ -3325,9 +3329,9 @@ function fxShapeFields(P,o,ph){ const sh=o.shp||"circle";
   return fxSel("範圍形狀",`${P}.shp`,[["circle","圓形"],["cone","錐形"],["line","直線"]],sh)+fxT(sh==="circle"?"範圍半徑（米）":"範圍長度（米）",`${P}.rad`,o.rad,{ph:ph||"例：4*感知"})
     +(sh==="cone"?fxSel("錐形角度",`${P}.spr`,[[90,"90°"],[60,"60°"],[53,"53°"]],o.spr||90):sh==="line"?fxN("直線寬（格）",`${P}.lw`,o.lw,{ph:"1"}):""); }
 const tokCtr=t=>{ const f=FOOT[t.size]||1; return [t.x+f/2,t.y+f/2]; };
-function fxAreaBlock(who,D,kind){ const sh=D.shp||"circle", cur=S.fx.tpl&&S.templates[S.fx.tpl]?S.fx.tpl:"";
+function fxAreaBlock(who,D,kind){ if (BANDON() && !(kind!=="atk" && D.zon)) return bandStripHtml(kind==="atk"?"atk":"buff","area")+bandAreaHtml(); const sh=D.shp||"circle", cur=S.fx.tpl&&S.templates[S.fx.tpl]?S.fx.tpl:"";
   const toks=Object.entries(S.tokens).filter(([,x])=>S.isGM||tokenSeen(x));
-  return `<div class="row fx-tight"><select data-fx="ui:center" style="flex:1" aria-label="${sh==="circle"?"範圍中心":"方向"}"><option value="">${sh==="circle"?"中心：自己":"朝向…"}</option>${toks.filter(([id])=>sh==="circle"||id!==who).map(([id,x])=>`<option value="${id}" ${S.fx.center===id?"selected":""}>${sh==="circle"?"中心：":"朝向："}${esc(x.name)}${id===who?"（自己）":""}</option>`).join("")}</select><button class="btn sm" data-act="fxTplPlace" data-v="${kind}">放置${SHP[sh]==="半徑"?"圓形":SHP[sh]} ${nz(D.rad)} 米</button></div>
+  return `<div class="row fx-tight">${aimBtn(kind)}</div><div class="row fx-tight"><select data-fx="ui:center" style="flex:1" aria-label="${sh==="circle"?"範圍中心":"方向"}"><option value="">${sh==="circle"?"中心：自己":"朝向…"}</option>${toks.filter(([id])=>sh==="circle"||id!==who).map(([id,x])=>`<option value="${id}" ${S.fx.center===id?"selected":""}>${sh==="circle"?"中心：":"朝向："}${esc(x.name)}${id===who?"（自己）":""}</option>`).join("")}</select><button class="btn sm" data-act="fxTplPlace" data-v="${kind}">放置${SHP[sh]==="半徑"?"圓形":SHP[sh]} ${nz(D.rad)} 米</button></div>
   <div class="row fx-tight"><select data-fx="ui:tpl" style="flex:1" aria-label="地圖上的範圍"><option value="">地圖上的範圍…</option>${Object.entries(S.templates||{}).map(([id,x])=>`<option value="${id}" ${id===cur?"selected":""}>${esc((x.fxn?x.fxn+"・":"")+tplLabel(x))}</option>`).join("")}</select><button class="btn sm" data-act="fxTplPick" data-v="${kind}" ${cur?"":"disabled"}>選取範圍內目標</button></div>
   <p class="hint" style="margin:2px 0 4px">放置後可以在地圖上拖曳移動、拉白點旋轉或改大小，再按「選取範圍內目標」。也可以選你自己用圓形／錐形工具畫的範圍。</p>`; }
 function fxAreaDef(who,kind){ const A=S.tokens[who], ec=ecs(A);
@@ -3696,10 +3700,12 @@ function fxCalc(who, tid, f, o={}){
   if (nz(w.req)>0){ const rk=w.reqA||"str"; short=Math.max(0,nz(w.req)-aV(c,rk));
     if (short>3){ warn.push(`${attrName(rk)}比需求低 ${short}，無法使用這件武器`); block=true; }
     else if (short){ dp-=2*short; parts.push(`器械減值−${2*short}`); } }
-  const C=o.center&&S.tokens[o.center], autoDist=tokDist(A,C||T), dist=(f.dist!==""&&f.dist!=null&&mode==="single")?nz(f.dist):autoDist;
+  const C=o.center&&S.tokens[o.center], BD=BANDON()?bandDist(who,C?o.center:tid):null, autoDist=BD?BD.d:tokDist(A,C||T), dist=(f.dist!==""&&f.dist!=null&&mode==="single")?nz(f.dist):autoDist;
   const rng=nz(w.rng);
   let halfN=false;
-  if (V3() && !k.melee && !k.spell && rng>0){ const ext=(w.k==="gun"||w.k==="cannon")?rng*5:rng*(1+legN(aV(c,"str")));
+  if (BD){ info.push(BD.note); if (BD.b===4) warn.push("目標已脫離戰鬥：只有射程極遠或無需效果線的能力能影響（ST 判斷）");
+    if (!k.melee && !k.spell && rng>0 && rng<dist) warn.push(`簡易規則：射程 ${rng} 米未達 ${dist} 米，無法攻擊這個距離帶`); }
+  else if (V3() && !k.melee && !k.spell && rng>0){ const ext=(w.k==="gun"||w.k==="cannon")?rng*5:rng*(1+legN(aV(c,"str")));
     if (dist>ext) warn.push(`超出極限射程 ${ext} 米`); else if (dist>rng){ halfN=true; info.push(`超出基本射程 ${rng} 米（極限 ${ext} 米）：失去一半自然成功數`); } }
   else if (!k.melee && !k.spell && rng>0){ const per=2+((short&&(w.k==="bow"||w.k==="throw"||w.k==="throwH"))?2:0);
     const inc=Math.max(0,Math.ceil(dist/rng)-1); if (inc){ dp-=inc*per; parts.push(`距離−${inc*per}`); info.push(`超出 ${inc} 個射程單位`); }
@@ -3707,7 +3713,8 @@ function fxCalc(who, tid, f, o={}){
     if (dist>maxR){ warn.push(`超出最大射程 ${maxR} 米`); } }
   const rch=M.reach!=null&&M.reach!==""?nz(M.reach):0;
   if (rch && mode==="single") info.push(dist>rch?`距離 ${dist} 米：超出「${M.n}」的 ${rch} 米`:`「${M.n}」可在 ${rch} 米內使用`);
-  else if (isMelee && mode==="single" && dist>S.cfg.meters*1.5 && !nz(f.ch)) info.push(`距離 ${dist} 米：確認觸及範圍`);
+  else if (BD && isMelee && mode==="single" && dist>2) warn.push("簡易規則：近戰只能攻擊近距離（觸及 4 米可打剛退到中距離的前緣，觸及 10 米以上可打中距離）");
+  else if (!BD && isMelee && mode==="single" && dist>S.cfg.meters*1.5 && !nz(f.ch)) info.push(`距離 ${dist} 米：確認觸及範圍`);
   const baseNow=Math.max(0,d.base-nz(cb.paLoss)-nz(cb.chLoss));
   let pa=0, ch=0;
   if (isMelee && f.pa){ pa=Math.min(Math.floor(aV(c,"str")/2),baseNow); dp+=pa; parts.push(`全力一擊＋${pa}`); }
@@ -3907,6 +3914,7 @@ function fxAtkHtml(t,who){
   if (mode==="single" && r.T) h+=fxN(`目標宣告防禦附加成功（最多 ${r.def.bs}）`,"f:dbs",f.dbs??"",{ph:String(r.def.bs),wide:1});
   h+=`</div><div class="row fx-tight">${isMelee&&mode!=="area"?fxChk("全力一擊","f:pa",f.pa):""}${fxChk("花 1 意志 +3DP","f:wp",f.wp)}${mode==="single"?fxChk("目標花 1 意志 +3 防禦","f:twp",f.twp)+fxChk("致命攻擊（目標無助）","f:cdg",f.cdg)+fxChk("目標免疫","f:imm",f.imm):""}</div>`;
   if (P0.M) h+=`<p class="hint">${esc(amSummary(P0.M,c))}${M.note?`<br>${esc(M.note)}`:""}</p>`;
+  if (mode==="single") h+=BANDON()?bandStripHtml("atk","single"):`<div class="row fx-tight">${aimBtn("atk")}</div>`;
   if (mode!=="single") h+=fxAtkPicker(t,who,M,mode);
   if (mode!=="single"){ const tids=fxTargets(who,{mode}), sel=tids.map(id=>fxCalc(who,id,f,{center:S.fx.center}));
     if (!sel.length){ h+=`<p class="hint">${esc(r.err||"先勾選目標")}</p></div>`; return h+fxLastHtml(); }
@@ -3931,7 +3939,8 @@ function fxAtkPicker(t,who,M,mode){
   const cands=Object.entries(S.tokens).filter(([tid,x])=>(tid!==who||(mode==="area"&&M.self)) && (S.isGM||tokenSeen(x)));
   let h=`<div class="fx-res" style="margin-top:6px">`;
   if (mode==="area") h+=fxAreaBlock(who,M,"atk");
-  h+=`<div class="list">`+cands.map(([tid,x])=>`<label class="item" style="cursor:pointer"><input type="checkbox" data-fx="asel:${tid}" ${sel[tid]?"checked":""}><span class="nm">${esc(x.name)}${tid===who?"（自己）":""}</span><span class="meta">${tid===who?0:tokDist(t,x)} 米${mode==="area"&&S.fx.center&&S.tokens[S.fx.center]?`・距中心 ${tid===S.fx.center?0:tokDist(S.tokens[S.fx.center],x)} 米`:""}</span></label>`).join("")+`</div>`;
+  else h+=BANDON()?bandStripHtml("atk","multi"):`<div class="row fx-tight">${aimBtn("atk")}</div>`;
+  h+=`<div class="list">`+cands.map(([tid,x])=>`<label class="item" style="cursor:pointer"><input type="checkbox" data-fx="asel:${tid}" ${sel[tid]?"checked":""}><span class="nm">${esc(x.name)}${tid===who?"（自己）":""}</span><span class="meta">${tid===who?"0 米":BANDON()?bandLbl(who,tid):tokDist(t,x)+" 米"}${mode==="area"&&S.fx.center&&S.tokens[S.fx.center]?`・距中心 ${tid===S.fx.center?0:tokDist(S.tokens[S.fx.center],x)} 米`:""}</span></label>`).join("")+`</div>`;
   return h+`<p class="meta" style="margin:4px 0 0">已選 ${n}${cnt?`／${cnt}`:""}</p></div>`; }
 function fxLastHtml(){ const Ls=Array.isArray(S.fx.last)?S.fx.last:S.fx.last?[S.fx.last]:[]; let h="";
   for (const L of Ls){ const dmg=L.D.b+L.D.l+L.D.a>0;
@@ -4025,10 +4034,13 @@ const fxChip=(act,label,on,id="",v="")=>`<button class="chip" data-act="${act}" 
 function hpBoxes(h){ let s=""; for (let i=0;i<h.max;i++){ const g=i<h.ok?"":i<h.ok+h.b?"b":i<h.ok+h.b+h.l?"l":"a"; s+=`<i class="${g}">${g?g.toUpperCase():""}</i>`; } return `<div class="hpbar" aria-label="生命 ${h.ok} 完好 ${h.b}B ${h.l}L ${h.a}A">${s}</div>`; }
 
 function panelFight(){
-  const subs=[["act","行動"],["sheet","角色卡"],["dice","擲骰"],["log","紀錄"]];
-  let h=`<div class="fx-sub" role="tablist">${subs.map(([k,n])=>`<button data-act="fxSub" data-v="${k}" aria-pressed="${S.fx.sub===k}">${n}</button>`).join("")}</div>`;
+  const subs=[["act","行動"],...(BANDON()?[["band","距離"]]:[]),["sheet","角色卡"],["dice","擲骰"],["log","紀錄"],["mg","管理"]];
+  if (S.fx.sub==="band" && !BANDON()) S.fx.sub="act";
+  let h=bandModeRow()+`<div class="fx-sub" role="tablist">${subs.map(([k,n])=>`<button data-act="fxSub" data-v="${k}" aria-pressed="${S.fx.sub===k}">${n}</button>`).join("")}</div>`;
   h+=fxPendHtml();
   if (S.fx.sub==="log") return h+fxLogHtml();
+  if (S.fx.sub==="band") return h+bandPanelHtml();
+  if (S.fx.sub==="mg") return h+mgPanelHtml();
   const who=fxWho(), mine=Object.entries(S.tokens).filter(([,t])=>canControl(t));
   if (!who){ return h+`<p class="empty">${S.isGM?"地圖上還沒有棋子。":"你還沒有棋子：先到「認領」挑一個。"}</p>`+(S.fx.sub==="dice"?fxDiceHtml(null):""); }
   h+=`<div class="row"><label>角色</label><select data-fx="ui:who" style="flex:1">${mine.map(([id,t])=>`<option value="${id}" ${id===who?"selected":""}>${esc(t.name)}${t.cs?"":"（未建卡）"}</option>`).join("")}</select></div>`;
@@ -4179,7 +4191,8 @@ function fxCastPicker(t,who,b,id){
   const cands=Object.entries(S.tokens).filter(([tid,x])=>(b.tg==="any"||tid!==who) && (S.isGM||tokenSeen(x)));
   let h=`<div class="fx-res">`;
   if (nz(b.rad)>0) h+=fxAreaBlock(who,b,"buff");
-  h+=`<div class="list">`+cands.map(([tid,x])=>{ const dd=tid===who?0:tokDist(t,x), out=nz(b.rng)>0&&dd>nz(b.rng); return `<label class="item" style="cursor:pointer"><input type="checkbox" data-fx="cast:${tid}" ${sel[tid]?"checked":""}><span class="nm">${esc(x.name)}${tid===who?"（自己）":""}</span><span class="meta" ${out?'style="color:var(--danger)"':""}>${dd} 米${out?"・超出射程":""}</span></label>`; }).join("")+`</div>`;
+  else h+=BANDON()?bandStripHtml("buff","multi"):`<div class="row fx-tight">${aimBtn("buff")}</div>`;
+  h+=`<div class="list">`+cands.map(([tid,x])=>{ const dd=tid===who?0:fxDistAny(who,tid), out=nz(b.rng)>0&&dd>nz(b.rng); return `<label class="item" style="cursor:pointer"><input type="checkbox" data-fx="cast:${tid}" ${sel[tid]?"checked":""}><span class="nm">${esc(x.name)}${tid===who?"（自己）":""}</span><span class="meta" ${out?'style="color:var(--danger)"':""}>${dd} 米${out?"・超出射程":""}</span></label>`; }).join("")+`</div>`;
   return h+`<div class="row fx-tight"><span class="meta">已選 ${n}${cnt?`／${cnt}`:""}</span><button class="btn gm" data-act="fxCastGo" data-id="${id}" ${n?"":"disabled"} style="margin-left:auto">確認施放</button></div></div>`; }
 function fxActiveBuffs(t,who){
   const c=csOf(t), tg=cbOf(t).tog||{}, act=Object.entries(cbOf(t).buffs||{}).filter(([,b])=>b), pas=Object.entries(c.bf||{}).filter(([id,b])=>b&&(bMode(b)==="passive"||(bMode(b)==="toggle"&&tg[id])));
@@ -4255,6 +4268,8 @@ function fxChange(el){
   if (scope==="f"){ S.fx.f={...S.fx.f,[path]:v}; if (path==="atk"){ S.fx.atkSel={}; S.fx.center=""; S.fx.last=null; } renderPanel(); return; }
   if (scope==="cf"){ S.fx.cf={...S.fx.cf,[path]:v}; return; }
   if (scope==="cfg"){ if (S.isGM) patchCfg({[path]:v||null}); renderPanel(); return; }
+  if (["mgo","mgc","mgs"].includes(scope)){ mgChange(scope,path,v); if (scope!=="mgc") renderPanel(); return; }
+  if (["bmv","bg","bgc","bm","bd"].includes(scope)){ bandChange(scope,path,v); renderPanel(); return; }
   if (scope==="rv"){ if (S.isGM && (v==="2.35"||v==="3.26")){ S.rver=v; w(ref(`${R}/rver`).set(v)); fxLog(`規則版本切換為 ${v}`); } renderPanel(); draw(); return; }
   const who=fxWho(), t=S.tokens[who]; if (!t || !canControl(t)) return;
   if (scope==="cs"){ patchCs(who, setPath(t.cs, path, v)); renderPanel(); return; }
@@ -4264,6 +4279,9 @@ function fxChange(el){
 }
 async function fxClick(a, id, b){
   const v=b.dataset.v;
+  if (bandClick(a,id,v)) return;
+  if (await mgClick(a,id,v)) return;
+  if (a==="fxAim"){ aimStart(v); return; }
   if (a==="fxSub"){ S.fx.sub=v; renderPanel(); return; }
   if (a==="fxOpen"){ const t=S.tokens[id]; if (!t) return; if (canControl(t)){ S.fx.who=id; S.fx.sub=t.cs?"act":"sheet"; } else S.fx.tgt=id; openSheet("fight"); return; }
   if (a==="fxInitAll"){ fxRollInit(true); return; }
@@ -4490,6 +4508,330 @@ function openCharProfile(initId){
   render();
 }
 $("#btnChar").onclick = () => openCharProfile();
+
+/* ============ 簡易戰鬥規則（距離帶房規） ============ */
+const BANDS=["近","中","遠","超遠","脫離"], BAND_T=[2,10,50,200,400], BAND_LO=[0,2,20,100,400], BAND_NEED=[8,40,150,200];
+const BANDON=()=>S.cmode==="band";
+const bandD=()=>S.band||{};
+function bandGroups(){ const g=bandD().g||{}; return Object.entries(g).filter(([,x])=>x).sort((p,q)=>nz(p[1].at)-nz(q[1].at)).slice(0,3); }
+const bandGName=gid=>(((bandD().g||{})[gid])||{}).n||"敵群";
+const bandGrpOf=tid=>{ const g=(bandD().m||{})[tid]; return g&&(bandD().g||{})[g]?g:""; };
+function bandRec(tid,gid){ const r=((bandD().p||{})[tid]||{})[gid]||{}; return {b:clamp(r.b==null?1:+r.b,0,4), pr:nz(r.pr), dir:nz(r.dir), er:r.er==null?null:+r.er}; }
+const bandEdge=r=>r.er!=null && r.er===S.combat.round && r.b>0 && r.dir>0;
+const bandPCs=()=>Object.entries(S.tokens).filter(([id])=>!bandGrpOf(id));
+const bandMembers=gid=>Object.entries(S.tokens).filter(([id])=>bandGrpOf(id)===gid);
+function bandProgTxt(r){ if (!r.pr || !r.dir) return ""; const nb=r.b+r.dir; if (nb<0||nb>4) return ""; return `往${BANDS[nb]}推進 ${r.pr}/${BAND_NEED[Math.min(r.b,nb)]}`; }
+function bandDist(aid,tid){
+  const ga=bandGrpOf(aid), gt=bandGrpOf(tid);
+  if (ga && gt) return ga===gt ? {d:2, note:"同一群：近距離"} : {d:10, note:"不同敵群之間：預設中距離（ST 判斷）"};
+  if (!ga && !gt) return {d:10, note:"角色之間：同一距離帶，預設中距離（ST 判斷近或中）"};
+  const pc=ga?tid:aid, g=ga||gt, r=bandRec(pc,g), edge=bandEdge(r);
+  return {d:edge?BAND_LO[r.b]:BAND_T[r.b], b:r.b, edge, note:`距離帶：${BANDS[r.b]}${edge?`（剛退入的前緣，視為 ${BAND_LO[r.b]} 米）`:r.b<4?`（典型 ${BAND_T[r.b]} 米）`:""}`};
+}
+function bandLbl(aid,tid){ const x=bandDist(aid,tid); return x.b!=null?BANDS[x.b]:x.d+" 米"; }
+function fxDistAny(aid,tid){ const A=S.tokens[aid], T=S.tokens[tid]; if (!A||!T) return 0; return BANDON()?bandDist(aid,tid).d:tokDist(A,T); }
+function bandPut(tid,gid,rec){ S.band=S.band||{}; S.band.p=S.band.p||{}; S.band.p[tid]={...(S.band.p[tid]||{}),[gid]:rec}; w(ref(`${R}/band/p/${tid}/${gid}`).set(rec)); }
+function bandMove(tid,gid,dir,m){
+  const T=S.tokens[tid]; if (!T || !(S.isGM||canControl(T))) return; m=Math.max(0,Math.round(nz(m))); if (!m){ toast("移動距離是 0"); return; }
+  const r=bandRec(tid,gid), from=r.b; let b=r.b, pr=(r.dir===dir?r.pr:0)+m, er=r.er;
+  for (;;){ if (dir<0){ if (b<=0){ pr=0; break; } const need=BAND_NEED[b-1]; if (pr<need) break; pr-=need; b--; }
+    else { if (b>=4){ pr=0; break; } const need=BAND_NEED[b]; if (pr<need) break; pr-=need; b++; er=S.combat.round; } }
+  const rec={b,pr,dir:pr?dir:0,er:er==null?null:er}; bandPut(tid,gid,rec);
+  const prog=bandProgTxt({...rec,dir}), gn=bandGName(gid);
+  fxLog(`${T.name} ${dir<0?"靠近":"遠離"}「${gn}」${m} 米：${b!==from?`${BANDS[from]} → ${BANDS[b]}`:`仍在${BANDS[b]}`}${prog?`（${prog}）`:""}${from===0&&b>0?"。離開近戰：對方若趁機近戰攻擊，這次基礎防禦翻倍":""}`);
+  renderPanel();
+}
+function bandRecordText(){
+  return bandGroups().map(([gid,g])=>{ const mem=bandMembers(gid).length, cnt=g.cnt!=null&&g.cnt!==""?nz(g.cnt):mem;
+    return `${g.n||"敵群"}${cnt?`（剩 ${cnt}）`:""}：`+bandPCs().map(([id,t])=>{ const r=bandRec(id,gid), p=bandProgTxt(r); return `${t.name} ${BANDS[r.b]}${p?`（${p}）`:""}${bandEdge(r)?"（前緣）":""}`; }).join("、"); }).join("\n");
+}
+function bandCellsTxt(r){ if (r.b===0) return "相鄰格"; if (r.b>=3) return r.b===3?"地圖外":"已脫離";
+  const m=Math.max(BAND_LO[r.b], BAND_T[r.b]+(r.dir>0?r.pr:-r.pr)); return `${Math.round(m/2)} 格（${m} 米）`; }
+function bandToMapLog(){ const G=bandGroups(); if (!G.length) return "";
+  return "距離帶換算（每格 2 米）：\n"+G.map(([gid,g])=>`${g.n||"敵群"}：`+bandPCs().map(([id,t])=>`${t.name} ${bandCellsTxt(bandRec(id,gid))}`).join("、")).join("\n"); }
+function bandModeRow(){
+  return `<div class="row fx-tight"><span class="chip">${BANDON()?"簡易規則（距離帶）":"戰術地圖"}</span>${S.isGM?`<button class="btn sm gm" data-act="fxCmode">切換為${BANDON()?"戰術地圖":"簡易規則"}</button>`:""}</div>`; }
+function bandAreaHtml(){ return BANDON()?`<p class="hint">簡易規則範圍：半徑未滿 5 米＝同一帶聚在一起的 1～3 個；5～20 米＝同一帶的一整群；20～100 米＝該帶全部；100 米以上＝該帶全部，並可能波及相鄰的帶（包括隊友）。</p>`:""; }
+function bandPanelHtml(){
+  const G=bandGroups(), pcs=bandPCs(), can=id=>S.isGM||canControl(S.tokens[id]), bm=S.fx.bandM||{};
+  let h=`<h3>敵群</h3>`;
+  if (S.isGM){
+    h+=`<div class="list">`+G.map(([gid,g])=>`<div class="item"><input type="text" data-fx="bg:${gid}" value="${esc(g.n||"")}" maxlength="16" style="flex:1" aria-label="敵群名稱"><label class="switch">剩 <input type="number" inputmode="numeric" data-fx="bgc:${gid}" value="${g.cnt??""}" placeholder="${bandMembers(gid).length}" style="width:56px"></label><button class="btn sm warn" data-act="fxBandGDel" data-v="${gid}">刪除</button></div>`).join("")+`</div>`;
+    if (G.length<3) h+=`<div class="row"><button class="btn" data-act="fxBandGAdd">新增敵群</button><span class="hint">最多 3 群，超過請合併。</span></div>`;
+    if (G.length){ h+=`<details${G.length&&!Object.keys(bandD().m||{}).length?" open":""}><summary class="hint">指定哪些棋子屬於敵群（沒指定的視為角色）</summary><div class="list">`+Object.entries(S.tokens).map(([id,t])=>`<div class="item"><span class="nm">${esc(t.name)}</span><select data-fx="bm:${id}"><option value="">角色</option>${G.map(([gid,g])=>`<option value="${gid}" ${bandGrpOf(id)===gid?"selected":""}>${esc(g.n||"敵群")}</option>`).join("")}</select></div>`).join("")+`</div></details>`; }
+  } else if (!G.length) h+=`<p class="empty">GM 還沒設定敵群。</p>`;
+  if (!G.length) return h+(S.isGM?`<p class="hint">先新增敵群（例如「雜兵群」「狙擊手」），每位角色記錄自己與每個敵群的距離帶。</p>`:"");
+  h+=`<h3>距離帶</h3><p class="hint">移動以「有效移動力」計算（困難地形、黑暗、負重等加倍消耗後）。跨帶所需：近↔中 8 米、中↔遠 40 米、遠↔超遠 150 米、超遠→脫離 200 米。改變方向時推進歸零。</p>`;
+  for (const [id,t] of pcs){ const sp=t.cs?derive(ecs(t)).speed:0, ok=can(id);
+    h+=`<div class="fx-card"><div class="row" style="margin:0"><b>${esc(t.name)}</b>${sp?`<span class="meta">移動速度 ${sp} 米</span>`:""}${ok?`<label class="switch" style="margin-left:auto">本次移動 <input type="number" inputmode="numeric" data-fx="bmv:${id}" value="${bm[id]??""}" placeholder="${sp||"米"}" style="width:64px"> 米</label>`:""}</div><div class="list">`;
+    for (const [gid,g] of G){ const r=bandRec(id,gid), p=bandProgTxt(r);
+      h+=`<div class="item"><span class="nm">${esc(g.n||"敵群")}</span>${S.isGM?`<select data-fx="bd:${id}|${gid}">${BANDS.map((n,i)=>`<option value="${i}" ${i===r.b?"selected":""}>${n}</option>`).join("")}</select>`:`<b>${BANDS[r.b]}</b>`}<span class="meta">${p}${bandEdge(r)?"（前緣）":""}</span>${ok?`<span style="margin-left:auto;display:flex;gap:4px"><button class="btn sm" data-act="fxBandMv" data-id="${id}" data-v="${gid}|-1" ${r.b===0?"disabled":""}>靠近</button><button class="btn sm" data-act="fxBandMv" data-id="${id}" data-v="${gid}|1" ${r.b===4?"disabled":""}>遠離</button></span>`:""}</div>`; }
+    h+=`</div></div>`; }
+  h+=`<h3>紀錄</h3><div class="fx-card"><div style="white-space:pre-line">${esc(bandRecordText())}</div><div class="row fx-tight"><button class="btn sm" data-act="fxBandCopy">複製紀錄</button></div></div>`;
+  h+=`<p class="hint">射程達到該帶的典型距離（近 2、中 10、遠 50、超遠 200 米）才能攻擊；剛退入某帶的前緣目標以下限計（中 2、遠 20、超遠 100 米）。一般觸及 2 米只能打近距離；觸及 4 米可打剛退到中距離的前緣；觸及 10 米以上可打中距離。場地狹小時，ST 可宣告沒有遠與超遠距離。</p>`;
+  return h;
+}
+function bandChange(scope,path,v){
+  if (scope==="bmv"){ S.fx.bandM={...(S.fx.bandM||{}),[path]:v}; return true; }
+  if (!S.isGM) return false;
+  if (scope==="bg"){ w(ref(`${R}/band/g/${path}/n`).set(String(v||"敵群").slice(0,16))); return true; }
+  if (scope==="bgc"){ w(ref(`${R}/band/g/${path}/cnt`).set(v===""?null:Math.max(0,nz(v)))); return true; }
+  if (scope==="bm"){ w(ref(`${R}/band/m/${path}`).set(v||null)); return true; }
+  if (scope==="bd"){ const [tid,gid]=path.split("|"), r=bandRec(tid,gid), b=clamp(nz(v),0,4); bandPut(tid,gid,{b,pr:0,dir:0,er:null}); const T=S.tokens[tid]; if (T) fxLog(`GM 將 ${T.name} 與「${bandGName(gid)}」的距離設為${BANDS[b]}（原為${BANDS[r.b]}）`); return true; }
+  return false;
+}
+function bandClick(a,id,v){
+  if (a==="fxCmode"){ if (!S.isGM) return true; const on=!BANDON();
+    if (!on){ const conv=bandToMapLog(); fxLog(`切換為戰術地圖${conv?"\n"+conv:""}`); } else fxLog("切換為簡易規則（距離帶）");
+    S.cmode=on?"band":null; w(ref(`${R}/cmode`).set(on?"band":null)); if (on) S.fx.sub="band"; else if (S.fx.sub==="band") S.fx.sub="act"; renderPanel(); draw(); return true; }
+  if (a==="fxBandGAdd"){ if (!S.isGM||bandGroups().length>=3) return true; const n=bandGroups().length; w(ref(`${R}/band/g/${uid()}`).set({n:["雜兵群","精英","狙擊手"][n]||"敵群",at:Date.now()})); return true; }
+  if (a==="fxBandGDel"){ if (!S.isGM) return true; const m=bandD().m||{}; for (const [tid,g] of Object.entries(m)) if (g===v) w(ref(`${R}/band/m/${tid}`).set(null));
+    for (const tid of Object.keys(bandD().p||{})) if (((bandD().p||{})[tid]||{})[v]) w(ref(`${R}/band/p/${tid}/${v}`).set(null));
+    w(ref(`${R}/band/g/${v}`).set(null)); return true; }
+  if (a==="fxBandMv"){ const [gid,d]=String(v).split("|"), T=S.tokens[id]; if (!T) return true; const raw=(S.fx.bandM||{})[id], sp=T.cs?derive(ecs(T)).speed:0;
+    const m=raw!==""&&raw!=null?nz(raw):sp; if (!m){ toast("先填本次移動的米數"); return true; } bandMove(id,gid,+d,m); return true; }
+  if (a==="fxBandSel"){ const who=fxWho(), sel={};
+    if (v[0]==="g") for (const [tid] of bandMembers(v.slice(1))) sel[tid]=true;
+    else { const g=bandGrpOf(who), b=+v.slice(1); for (const [tid] of bandPCs()) if (bandRec(tid,g).b===b) sel[tid]=true; }
+    S.fx.atkSel=sel; renderPanel(); return true; }
+  if (a==="fxBandCopy"){ const t=bandRecordText(); (navigator.clipboard?navigator.clipboard.writeText(t):Promise.reject()).then(()=>toast("已複製"),()=>toast("無法複製，請手動選取")); return true; }
+  return false;
+}
+
+/* ============ 瞄準磁吸（地圖與距離帶） ============ */
+function aimDef(kind){ const who=fxWho(), A=S.tokens[who]; if (!A) return null; const ec=ecs(A);
+  if (kind==="atk"){ const M=fxPick(ec,S.fx.f).M||{}; return {D:M, mode:M.mode||"single", cnt:nz(M.cnt), self:!!M.self}; }
+  const D=resolveDef((csOf(A).bf||{})[S.fx.cast],ec)||{}; return {D, mode:nz(D.rad)>0||D.zon?"area":"multi", cnt:nz(D.cnt), self:D.tg==="any"||D.tg==="self"}; }
+function aimStart(kind){
+  const who=fxWho(), A=S.tokens[who], X=aimDef(kind); if (!A||!X) return;
+  if (X.mode==="area" && !(nz(X.D.rad)>0)){ toast("先到角色卡設定範圍大小"); return; }
+  S.aim={who,kind,mode:X.mode,cnt:X.cnt,self:X.self,D:X.D,pt:null,tok:null};
+  if (window.innerWidth<700) closeSheet();
+  toast(X.mode==="area"?"移動滑鼠或拖曳瞄準，範圍會吸附到棋子；點一下放下（Esc 或右鍵取消）":X.mode==="multi"?"點棋子加入或移除目標，完成按 Esc":"移到目標上會自動鎖定，點一下確定（Esc 取消）");
+  draw(); }
+function aimCancel(){ if (!S.aim) return; S.aim=null; draw(); renderPanel(); }
+function aimUpdate(wx,wy){
+  const a=S.aim; if (!a) return; const A=S.tokens[a.who]; if (!A) { aimCancel(); return; }
+  let best=null, bd=1e9;
+  for (const [id,x] of Object.entries(S.tokens)){ if (id===a.who && !a.self) continue; if (!S.isGM && !tokenSeen(x)) continue;
+    const f=FOOT[x.size]||1, [cx,cy]=tokCtr(x), d=Math.hypot(wx-cx,wy-cy), lim=f/2+(id===a.tok?0.85:0.45);
+    if (d<lim && d<bd){ bd=d; best=[id, clamp(Math.floor(wx),Math.floor(x.x),Math.floor(x.x)+f-1)+.5, clamp(Math.floor(wy),Math.floor(x.y),Math.floor(x.y)+f-1)+.5]; } }
+  let pt, tok=null;
+  if (best){ tok=best[0]; pt=[best[1],best[2]]; } else pt=[Math.floor(wx)+.5, Math.floor(wy)+.5];
+  const changed=!a.pt || a.pt[0]!==pt[0] || a.pt[1]!==pt[1] || a.tok!==tok;
+  if (!changed) return;
+  if (tok && tok!==a.tok) SFX.aimLock(); else if (!tok) SFX.aim();
+  a.pt=pt; a.tok=tok; draw(); }
+function aimGeom(a){ const A=S.tokens[a.who]; if (!A||!a.pt) return null; const D=a.D||{}, sh=D.shp||"circle", [ax,ay]=tokCtr(A), [px,py]=a.pt;
+  const g=sh==="circle"?{shape:"circle",ox:px,oy:py,ang:0}:{shape:sh,ox:ax,oy:ay,ang:Math.atan2(py-ay,px-ax)};
+  return Object.assign(g,{len:nz(D.rad),spread:nz(D.spr)||90,width:nz(D.lw)||1}); }
+function aimInside(cells,x){ const f=Math.max(1,FOOT[x.size]||1); for (let yy=Math.floor(x.y); yy<Math.ceil(x.y+f); yy++) for (let xx=Math.floor(x.x); xx<Math.ceil(x.x+f); xx++) if (cells.has(xx+","+yy)) return true; return false; }
+function aimDraw(s){
+  const a=S.aim; if (!a||!a.pt) return; const A=S.tokens[a.who]; if (!A) return;
+  const col=/^#[0-9a-f]{6}$/i.test(A.color||"")?A.color:"#e0603a", t=performance.now()/1000, pulse=.5+.5*Math.sin(t*6);
+  const ring=(id,w,alpha)=>{ const x=S.tokens[id]; if (!x) return; const f=FOOT[x.size]||1, [cx,cy]=tokCtr(x); ctx.strokeStyle=hexA("#ffd36a",alpha); ctx.lineWidth=w; ctx.setLineDash([]); ctx.beginPath(); ctx.arc(cx*s,cy*s,(f/2*0.95+0.08*pulse)*s,0,Math.PI*2); ctx.stroke(); };
+  if (a.mode==="area"){ const g=aimGeom(a), cs=tplCells(g), set=new Set(cs.map(([x,y])=>x+","+y));
+    ctx.fillStyle=hexA(col,.30+.10*pulse); for (const [x,y] of cs) ctx.fillRect(x*s,y*s,s,s);
+    ctx.strokeStyle=hexA(col,.9); ctx.lineWidth=2; ctx.setLineDash([6,4]); for (const [x,y] of cs) ctx.strokeRect(x*s+1,y*s+1,s-2,s-2); ctx.setLineDash([]);
+    for (const [id,x] of Object.entries(S.tokens)) if ((id!==a.who||a.self) && (S.isGM||tokenSeen(x)) && aimInside(set,x)) ring(id,3,.95); }
+  else { const [px,py]=a.pt; ctx.fillStyle=hexA(col,.28+.12*pulse); ctx.fillRect(Math.floor(px)*s,Math.floor(py)*s,s,s);
+    const sel=a.kind==="atk"?S.fx.atkSel||{}:S.fx.castSel||{}; if (a.mode==="multi") for (const id of Object.keys(sel)) if (sel[id]) ring(id,2,.6);
+    if (a.tok) ring(a.tok,3+pulse,.95); }
+  const to=a.tok&&(a.mode!=="area"||(a.D.shp||"circle")==="circle")?{tid:a.tok}:{x:a.pt[0],y:a.pt[1]};
+  if (a.mode!=="area" || (a.D.shp||"circle")==="circle") drawArrow({from:{tid:a.who},to,color:col},s,{draft:!a.tok});
+  keepAnimating(); }
+function aimConfirm(){
+  const a=S.aim; if (!a||!a.pt) return;
+  if (a.mode==="single"){ if (!a.tok||a.tok===a.who){ toast("沒有對準目標"); return; } S.fx.tgt=a.tok; S.aim=null; SFX.select(); renderPanel(); draw(); if (window.innerWidth<700) openSheet("fight"); return; }
+  if (a.mode==="multi"){ if (!a.tok) return; const key=a.kind==="atk"?"atkSel":"castSel", sel={...(S.fx[key]||{})};
+    if (sel[a.tok]) delete sel[a.tok]; else { if (a.cnt && Object.keys(sel).filter(k=>sel[k]).length>=a.cnt){ toast(`最多 ${a.cnt} 個目標`); return; } sel[a.tok]=true; }
+    S.fx[key]=sel; SFX.select(); const n=Object.keys(sel).length; if (a.cnt && n>=a.cnt){ S.aim=null; if (window.innerWidth<700) openSheet("fight"); }
+    renderPanel(); draw(); return; }
+  const A=S.tokens[a.who], g=aimGeom(a); if (!A||!g) return;
+  if (S.fx.tpl && S.templates[S.fx.tpl] && S.templates[S.fx.tpl].fxn) delTemplate(S.fx.tpl);
+  Object.assign(g,{color:/^#[0-9a-f]{6}$/i.test(A.color||"")?A.color:"#e0603a",ownerId:S.me,at:Date.now(),fxn:`${A.name}・${a.D.n||"範圍"}`});
+  const id=uid(); putTemplate(id,g); S.fx.tpl=id; S.selTpl=null; S.aim=null; SFX.select();
+  if (!(a.kind==="buff" && a.D.zon)) fxTplPick(a.who,a.kind==="atk"?"atk":"buff"); else renderPanel();
+  draw(); if (window.innerWidth<700) openSheet("fight"); }
+const aimBtn=kind=>BANDON()?"":`<button class="btn sm primary" data-act="fxAim" data-v="${kind}">🎯 在地圖上瞄準</button>`;
+
+/* 距離帶的拖曳瞄準 */
+function bandStripHtml(kind,mode){
+  if (!BANDON()) return ""; const who=fxWho(), g=bandGrpOf(who), G=bandGroups(); if (!G.length) return `<p class="hint">GM 還沒設定敵群，無法用距離帶瞄準。</p>`;
+  const lanes=[[],[],[],[]], sel=kind==="atk"?(mode==="single"?{[S.fx.tgt||""]:1}:S.fx.atkSel||{}):S.fx.castSel||{};
+  if (g){ for (const [id,t] of bandPCs()){ const b=bandRec(id,g).b; if (b<4) lanes[b].push([id,t.name,""]); } for (const [id,t] of bandMembers(g)) if (id!==who) lanes[0].push([id,t.name,"ally"]); }
+  else { for (const [gid,x] of G){ const b=bandRec(who,gid).b; if (b<4) for (const [id,t] of bandMembers(gid)) lanes[b].push([id,t.name,x.n||"敵群"]); } }
+  const hint=mode==="area"?"按住從近拖到要覆蓋的距離帶（或滑過去再點），放開就選取那幾帶的目標":mode==="multi"?"點名字加入或移除目標":"點名字選為目標";
+  return `<div class="band-strip" data-kind="${kind}" data-mode="${mode}"><div class="bs-me">${esc((S.tokens[who]||{}).name||"我")}</div><div class="bs-lanes">${lanes.map((L,i)=>`<div class="bs-lane" data-lane="${i}"><span class="bs-lab">${BANDS[i]}<small>${BAND_LO[i]}–${[2,20,100,400][i]} 米</small></span><div class="bs-chips">${L.map(([id,n,grp])=>`<button type="button" class="bs-chip${sel[id]?" on":""}${grp==="ally"?" ally":""}" data-tid="${id}" title="${esc(grp&&grp!=="ally"?grp:"")}">${esc(n)}</button>`).join("")||`<span class="bs-empty">—</span>`}</div></div>`).join("")}<div class="bs-arrow"></div></div><p class="hint" style="margin:2px 0 0">${hint}</p></div>`; }
+(function(){
+  const st=document.createElement("style");
+  st.textContent=`.band-strip{display:flex;align-items:stretch;gap:6px;margin:6px 0;user-select:none;touch-action:none;position:relative;flex-wrap:wrap}
+.band-strip>.hint{flex-basis:100%}
+.bs-me{writing-mode:vertical-rl;font-size:12px;padding:6px 3px;border-radius:8px;background:rgba(216,173,66,.18);border:1px solid rgba(216,173,66,.45);display:flex;align-items:center;justify-content:center;max-height:120px;overflow:hidden}
+.bs-lanes{flex:1;display:grid;grid-template-columns:repeat(4,1fr);gap:4px;position:relative;min-width:0}
+.bs-lane{border:1px dashed rgba(216,173,66,.35);border-radius:8px;padding:4px;min-height:64px;display:flex;flex-direction:column;gap:3px;transition:background .12s,border-color .12s,transform .18s cubic-bezier(.3,1.7,.5,1);cursor:crosshair}
+.bs-lane.hot{background:rgba(224,96,58,.28);border:1px solid #e0603a;transform:scale(1.03)}
+.bs-lane.peek{background:rgba(224,96,58,.12)}
+.bs-lab{font-size:13px;font-weight:700;display:flex;flex-direction:column;line-height:1.1}.bs-lab small{font-weight:400;font-size:10px;opacity:.7}
+.bs-chips{display:flex;flex-wrap:wrap;gap:3px}
+.bs-chip{font-size:11px;padding:2px 6px;border-radius:99px;border:1px solid rgba(255,255,255,.25);background:rgba(0,0,0,.25);color:inherit;cursor:pointer;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.bs-chip.ally{opacity:.6;border-style:dashed}.bs-chip.on,.bs-chip.lock{background:#e0603a;border-color:#ffd36a;color:#fff;box-shadow:0 0 0 2px rgba(255,211,106,.5)}
+.bs-empty{opacity:.35;font-size:11px}
+.bs-arrow{position:absolute;left:0;top:50%;height:4px;width:0;background:linear-gradient(90deg,rgba(255,211,106,.2),#ffd36a);border-radius:2px;pointer-events:none;transition:width .2s cubic-bezier(.3,1.6,.5,1);opacity:0}
+.bs-arrow.on{opacity:1}.bs-arrow::after{content:"";position:absolute;right:-9px;top:-6px;border:8px solid transparent;border-left:11px solid #ffd36a;border-right:0}`;
+  document.head.appendChild(st);
+  let drag=null;
+  const strip=e=>e.target.closest&&e.target.closest(".band-strip");
+  const laneAt=e=>{ const el=document.elementFromPoint(e.clientX,e.clientY); const l=el&&el.closest(".bs-lane"); return l?+l.dataset.lane:null; };
+  const paint=(S0,lo,hi,peek)=>{ S0.querySelectorAll(".bs-lane").forEach(l=>{ const i=+l.dataset.lane, on=lo!=null&&i>=lo&&i<=hi; l.classList.toggle(peek?"peek":"hot",on); if (peek) l.classList.remove("hot"); else l.classList.remove("peek"); });
+    const ar=S0.querySelector(".bs-arrow"), lanes=S0.querySelector(".bs-lanes"); if (!ar||!lanes) return;
+    if (hi==null){ ar.classList.remove("on"); ar.style.width="0"; return; }
+    const L=lanes.children[hi], r0=lanes.getBoundingClientRect(), r1=L.getBoundingClientRect(); ar.style.left=(lanes.offsetLeft)+"px"; ar.style.width=Math.max(10,r1.right-r0.left-12)+"px"; ar.classList.add("on"); };
+  const chipsIn=(S0,lo,hi)=>[...S0.querySelectorAll(".bs-lane")].filter(l=>+l.dataset.lane>=lo&&+l.dataset.lane<=hi).flatMap(l=>[...l.querySelectorAll(".bs-chip:not(.ally)")].map(c=>c.dataset.tid));
+  document.addEventListener("pointerdown",e=>{ const S0=strip(e); if (!S0) return; const chip=e.target.closest(".bs-chip"), kind=S0.dataset.kind, mode=S0.dataset.mode;
+    if (mode!=="area"){ if (!chip) return; e.preventDefault(); const tid=chip.dataset.tid;
+      if (mode==="single"&&kind==="atk"){ S.fx.tgt=tid; }
+      else { const key=kind==="atk"?"atkSel":"castSel", sel={...(S.fx[key]||{})}, cnt=(aimDef(kind)||{}).cnt||0; if (sel[tid]) delete sel[tid]; else { if (cnt && Object.keys(sel).length>=cnt){ toast(`最多 ${cnt} 個目標`); return; } sel[tid]=true; } S.fx[key]=sel; }
+      SFX.aimLock(); renderPanel(); return; }
+    const i=laneAt(e); if (i==null) return; e.preventDefault(); drag={S0,a:i,b:i,kind}; try{ S0.setPointerCapture(e.pointerId); }catch{} paint(S0,0,i); SFX.aimLock(); });
+  document.addEventListener("pointermove",e=>{
+    if (drag){ const i=laneAt(e); if (i!=null && i!==drag.b){ drag.b=i; paint(drag.S0,0,Math.max(drag.a,i)); SFX.aimLock(); } return; }
+    if (e.pointerType!=="mouse") return; const S0=strip(e); if (!S0||S0.dataset.mode!=="area") return; const i=laneAt(e); if (i!==S0._peek){ S0._peek=i; paint(S0,i==null?null:0,i,true); if (i!=null) SFX.aim(); } });
+  document.addEventListener("pointerup",e=>{ if (!drag) return; const d=drag; drag=null; const hi=Math.max(d.a,d.b), ids=chipsIn(d.S0,0,hi), cnt=(aimDef(d.kind)||{}).cnt||0, pick=cnt?ids.slice(0,cnt):ids;
+    const key=d.kind==="atk"?"atkSel":"castSel"; S.fx[key]=Object.fromEntries(pick.map(id=>[id,true])); SFX.select();
+    toast(pick.length?`覆蓋 ${BANDS.slice(0,hi+1).join("、")}：選了 ${pick.length} 個目標${cnt&&ids.length>cnt?`（上限 ${cnt}）`:""}`:"那幾帶沒有目標"); renderPanel(); });
+})();
+
+/* ============ 棋子管理：角色庫、匯出匯入、跨房間沿用 ============ */
+const LIBR=()=>S.online?`users/${S.me}/lib`:"lib";
+const isLib=()=>R===LIBR();
+const rdOnce=p=>ref(p).once("value").then(s=>s.val());
+const isPCtok=t=>!!(t&&(t.claimable||t.ownerId));
+function tokPack(t){ const o=JSON.parse(JSON.stringify(t||{})); delete o.x; delete o.y; return o; }
+async function imgsFor(root,toks){ const out={}; for (const t of toks){ if (t&&t.img&&!out[t.img]){ try{ const v=await rdOnce(`${root}/images/${t.img}`); if (v&&v.data) out[t.img]=v.data; }catch{} } } return out; }
+async function imgsPut(root,imgs){ for (const [id,data] of Object.entries(imgs||{})) if (typeof data==="string" && /^data:image\//.test(data)) await w(ref(`${root}/images/${id}`).set({data,at:Date.now(),kind:"token"})); }
+function mgSpot(i){ const c=Math.max(2,(S.cfg.cols||12)-1); return {x:1+(i*2)%c, y:2+Math.floor((i*2)/c)*2}; }
+function mgClean(t){ if (!t||typeof t!=="object") return null; const o=JSON.parse(JSON.stringify(t)); o.name=String(o.name||"未命名").slice(0,40); if (!FOOT[o.size]) o.size="medium"; return o; }
+async function mgImport(list,imgs,opt={}){
+  await imgsPut(R,imgs); const base=Object.keys(S.tokens).length; let i=0; const ids=[];
+  for (const [,t0] of list.slice(0,200)){ const t=mgClean(t0); if (!t) continue; const id=(isPCtok(t)?"pc":"n")+uid(), p=mgSpot(base+i++);
+    const n={...tokPack(t), x:opt.keepPos&&t0.x!=null?clamp(+t0.x||0,0,S.cfg.cols-1):p.x, y:opt.keepPos&&t0.y!=null?clamp(+t0.y||0,0,S.cfg.rows-1):p.y, at:Date.now()+i};
+    if (!opt.keepOwner){ delete n.ownerId; delete n.ownerName; delete n.pinHash; }
+    putToken(id,n); ids.push(id); }
+  return ids; }
+function dlJson(name,obj){ const b=new Blob([JSON.stringify(obj)],{type:"application/json"}), a=document.createElement("a"); a.href=URL.createObjectURL(b); a.download=name.replace(/[\\/:*?"<>|]/g,"_"); document.body.appendChild(a); a.click(); setTimeout(()=>{ URL.revokeObjectURL(a.href); a.remove(); },1500); }
+async function mgExport(ids,label){ const toks=ids.map(id=>[id,S.tokens[id]]).filter(x=>x[1]); if (!toks.length){ toast("沒有可匯出的棋子"); return; }
+  const imgs=await imgsFor(R,toks.map(x=>x[1]));
+  dlJson(`${label}.trpgmap.json`,{type:"trpgmap-tokens",v:1,rver:RVER(),at:Date.now(),tokens:Object.fromEntries(toks.map(([id,t])=>[id,JSON.parse(JSON.stringify(t))])),images:imgs});
+  toast(`已匯出 ${toks.length} 個棋子`); }
+function pickJson(){ return new Promise(res=>{ const i=document.createElement("input"); i.type="file"; i.accept=".json,application/json";
+  i.onchange=()=>{ const f=i.files&&i.files[0]; if (!f) return res(null); if (f.size>20e6){ toast("檔案太大"); return res(null); } const r=new FileReader(); r.onload=()=>{ try{ const o=JSON.parse(r.result); if (!(o&&o.type==="trpgmap-tokens"&&o.tokens&&typeof o.tokens==="object")){ toast("這不是戰術地圖的棋子檔"); return res(null); } res(o); }catch{ toast("檔案格式不對"); res(null); } }; r.readAsText(f); };
+  i.click(); }); }
+async function mgLibLoad(){ S.mg={...(S.mg||{}),lib:null,libErr:""}; renderPanel();
+  try{ const v=await rdOnce(`${LIBR()}/tokens`); S.mg.lib=Object.entries(v||{}).filter(([,t])=>t).sort((a,b)=>nz(a[1].at)-nz(b[1].at)); }
+  catch(e){ S.mg.lib=[]; S.mg.libErr="讀不到角色庫（資料庫規則可能沒有開放 users 路徑）"; } renderPanel(); }
+async function mgSaveToLib(tid){ const t=S.tokens[tid]; if (!t||!canControl(t)) return;
+  const lid=t.libId||uid(), root=LIBR(), imgs=await imgsFor(R,[t]); await imgsPut(root,imgs);
+  await w(ref(`${root}/tokens/${lid}`).set({...tokPack(t), x:1+Math.floor(Math.random()*6)*2, y:1, libId:lid, ownerId:S.me, ownerName:S.myName||null, claimable:false, hidden:false, at:Date.now()}));
+  if (t.libId!==lid) patchToken(tid,{libId:lid}); toast(`「${t.name}」已存到我的角色庫`); if (S.mg&&S.mg.lib) mgLibLoad(); }
+async function mgLoadFromLib(lid,tid){ const src=(S.mg&&S.mg.lib||[]).find(([id])=>id===lid); if (!src) return; const L=src[1], root=LIBR();
+  const imgs=await imgsFor(root,[L]); await imgsPut(R,imgs);
+  if (tid){ const t=S.tokens[tid]; if (!t||!canControl(t)) return;
+    if (!await confirmBox(`用角色庫的「${L.name}」覆蓋「${t.name}」？`,"角色卡、外觀、傷勢與狀態都會換成角色庫的版本；位置與認領不變。")) return;
+    putToken(tid,{...tokPack(L), x:t.x, y:t.y, ownerId:t.ownerId||null, ownerName:t.ownerName||null, claimable:!!t.claimable, hidden:!!t.hidden, pinHash:t.pinHash||null, libId:lid, at:t.at||Date.now()});
+    toast(`已載入「${L.name}」`); }
+  else { if (!S.isGM) return; const [id]=await mgImport([[lid,{...L,ownerId:null,ownerName:null}]],{},{keepOwner:false}); if (id) patchToken(id,{libId:lid}); toast(`已新增「${L.name}」`); }
+  renderPanel(); }
+async function mgRoomLoad(){ const code=String((S.mg||{}).code||"").trim().toUpperCase(); if (!/^[A-Z0-9]{4,8}$/.test(code)){ toast("房間代碼是 6 個英數字"); return; }
+  if (code===S.room){ toast("這就是目前的房間"); return; }
+  S.mg={...(S.mg||{}),other:null,otherSel:{}}; renderPanel();
+  try{ const v=await rdOnce(`rooms/${code}/tokens`); const L=Object.entries(v||{}).filter(([,t])=>t); if (!L.length){ toast("那個房間沒有棋子，或代碼不對"); return; }
+    S.mg.other={code,list:L}; S.mg.otherSel=Object.fromEntries(L.filter(([,t])=>isPCtok(t)).map(([id])=>[id,true])); }
+  catch{ toast("讀不到那個房間"); } renderPanel(); }
+async function mgRoomImport(){ const O=(S.mg||{}).other; if (!O||!S.isGM) return; const sel=S.mg.otherSel||{}, list=O.list.filter(([id])=>sel[id]); if (!list.length){ toast("先勾選要帶過來的棋子"); return; }
+  const imgs=await imgsFor(`rooms/${O.code}`,list.map(x=>x[1])); const ids=await mgImport(list,imgs,{keepOwner:S.mg.keepOwner!==false,keepPos:!!S.mg.keepPos});
+  fxLog(`GM 從房間 ${O.code} 帶入 ${ids.length} 個棋子`); toast(`已帶入 ${ids.length} 個棋子`); S.mg.other=null; renderPanel(); }
+function mgPanelHtml(){
+  const M=S.mg||(S.mg={keepOwner:true}), who=fxWho(), t=who&&S.tokens[who], lib=isLib();
+  let h="";
+  if (lib) h+=`<div class="fx-card"><b>這裡是你的角色庫</b><p class="hint">${S.online?"存在你的 Discord 帳號下（這個資料庫裡），換裝置登入同一個 Discord 就看得到。":"存在這台裝置的瀏覽器裡；換裝置請用下面的「匯出檔案」。"}用左下「新增」放棋子，到「角色卡」分頁編輯數值、外觀與頭像。改好後，回到房間的「管理」分頁按「載入到這個棋子」。</p></div>`;
+  if (t && canControl(t)){
+    h+=`<h3>目前角色：${esc(t.name)}</h3><div class="row fx-tight" style="flex-wrap:wrap">${lib?"":`<button class="btn" data-act="fxMgSaveLib" data-id="${who}">${t.libId?"更新到我的角色庫":"存到我的角色庫"}</button>`}<button class="btn" data-act="fxMgExportOne" data-id="${who}">匯出檔案</button><button class="btn" data-act="fxMgImportOne" data-id="${who}">從檔案載入到這個棋子</button></div>`; }
+  if (!lib){
+    h+=`<h3>我的角色庫</h3>`;
+    if (!M.lib) h+=`<div class="row"><button class="btn" data-act="fxMgLib">打開角色庫</button><span class="hint">${S.online?"跟著你的 Discord 帳號":"存在這台裝置"}</span></div>`;
+    else { if (M.libErr) h+=`<p class="err">${esc(M.libErr)}</p>`;
+      h+=M.lib.length?`<div class="list">`+M.lib.map(([lid,L])=>`<div class="item"><span class="nm">${esc(L.name||"未命名")}</span>${L.cs?"":`<span class="meta">未建卡</span>`}<span style="margin-left:auto;display:flex;gap:4px">${t&&canControl(t)?`<button class="btn sm" data-act="fxMgLoadLib" data-v="${lid}" data-id="${who}">載入到這個棋子</button>`:""}${S.isGM?`<button class="btn sm" data-act="fxMgNewFromLib" data-v="${lid}">新增成棋子</button>`:""}</span></div>`).join("")+`</div>`:`<p class="empty">角色庫是空的。先在上面按「存到我的角色庫」，或從首頁「管理角色」建立。</p>`;
+      h+=`<div class="row"><button class="btn sm" data-act="fxMgLib">重新整理</button></div>`; } }
+  if (S.isGM){
+    h+=`<h3>${lib?"整批匯出／匯入":"GM：整批匯出／匯入"}</h3><p class="hint">換地圖時，把這裡的棋子存成檔案，到新房間再匯入；換資料庫、換電腦也能用，順便當備份。頭像會一起帶走。</p>
+      <div class="row fx-tight" style="flex-wrap:wrap"><button class="btn" data-act="fxMgExportAll" data-v="all">匯出全部</button><button class="btn" data-act="fxMgExportAll" data-v="pc">只匯出玩家角色</button><button class="btn" data-act="fxMgExportAll" data-v="npc">只匯出 NPC／怪物</button></div>
+      <div class="row fx-tight" style="flex-wrap:wrap"><button class="btn primary" data-act="fxMgImportAll">匯入檔案</button>${fxChk("保留玩家認領","mgo:keepOwner",M.keepOwner!==false)}${fxChk("保留原本位置","mgo:keepPos",!!M.keepPos)}</div>`;
+    if (S.online && !lib){
+      h+=`<h3>從其他房間帶過來</h3><p class="hint">同一個資料庫裡的房間，輸入代碼就能直接複製棋子（不會動到原房間）。</p><div class="row"><input type="text" data-fx="mgc:code" value="${esc(M.code||"")}" maxlength="8" placeholder="舊房間代碼" class="code" style="flex:1;text-transform:uppercase"><button class="btn" data-act="fxMgRoomLoad">讀取</button></div>`;
+      if (M.other){ const sel=M.otherSel||{};
+        h+=`<div class="list">`+M.other.list.map(([id,x])=>`<label class="item" style="cursor:pointer"><input type="checkbox" data-fx="mgs:${id}" ${sel[id]?"checked":""}><span class="nm">${esc(x.name||"未命名")}</span><span class="meta">${isPCtok(x)?"玩家角色":"NPC／怪物"}${x.cs?"":"・未建卡"}</span></label>`).join("")+`</div><div class="row"><button class="btn gm" data-act="fxMgRoomImport">帶入勾選的 ${Object.values(sel).filter(Boolean).length} 個</button></div>`; } } }
+  return h||`<p class="empty">先在地圖上認領一個棋子。</p>`;
+}
+function mgChange(scope,path,v){
+  S.mg=S.mg||{keepOwner:true};
+  if (scope==="mgo"){ S.mg[path]=!!v; return true; }
+  if (scope==="mgc"){ S.mg.code=String(v||"").toUpperCase(); return true; }
+  if (scope==="mgs"){ S.mg.otherSel={...(S.mg.otherSel||{}),[path]:!!v}; return true; }
+  return false; }
+async function mgClick(a,id,v){
+  if (!/^fxMg/.test(a)) return false;
+  if (a==="fxMgLib"){ mgLibLoad(); return true; }
+  if (a==="fxMgSaveLib"){ await mgSaveToLib(id); renderPanel(); return true; }
+  if (a==="fxMgLoadLib"){ await mgLoadFromLib(v,id); return true; }
+  if (a==="fxMgNewFromLib"){ await mgLoadFromLib(v,null); return true; }
+  if (a==="fxMgExportOne"){ const t=S.tokens[id]; if (t) await mgExport([id],t.name||"角色"); return true; }
+  if (a==="fxMgImportOne"){ const t=S.tokens[id]; if (!t||!canControl(t)) return true; const o=await pickJson(); if (!o) return true;
+    const first=Object.values(o.tokens).map(mgClean).find(Boolean); if (!first){ toast("檔案裡沒有棋子"); return true; }
+    if (!await confirmBox(`用檔案裡的「${first.name}」覆蓋「${t.name}」？`,"角色卡、外觀、傷勢與狀態都會換成檔案的版本；位置與認領不變。")) return true;
+    await imgsPut(R,first.img&&o.images?{[first.img]:o.images[first.img]}:{});
+    putToken(id,{...tokPack(first), x:t.x, y:t.y, ownerId:t.ownerId||null, ownerName:t.ownerName||null, claimable:!!t.claimable, hidden:!!t.hidden, pinHash:t.pinHash||null, at:t.at||Date.now()}); toast(`已載入「${first.name}」`); renderPanel(); return true; }
+  if (a==="fxMgExportAll"){ if (!S.isGM) return true; const ids=Object.keys(S.tokens).filter(i=>v==="all"||(v==="pc")===isPCtok(S.tokens[i]));
+    await mgExport(ids,`${S.cfg.title||"棋子"}_${v==="pc"?"玩家角色":v==="npc"?"NPC":"全部"}`); return true; }
+  if (a==="fxMgImportAll"){ if (!S.isGM) return true; const o=await pickJson(); if (!o) return true; const list=Object.entries(o.tokens);
+    const ids=await mgImport(list,o.images||{},{keepOwner:(S.mg||{}).keepOwner!==false,keepPos:!!(S.mg||{}).keepPos}); fxLog(`GM 從檔案匯入 ${ids.length} 個棋子`); toast(`已匯入 ${ids.length} 個棋子`); renderPanel(); return true; }
+  if (a==="fxMgRoomLoad"){ await mgRoomLoad(); return true; }
+  if (a==="fxMgRoomImport"){ await mgRoomImport(); return true; }
+  return false; }
+function startLib(){
+  $("#home").classList.remove("open");
+  const online=!!(fb && DC.get()); if (!online) fb=null;
+  S.online=online; S.isGM=true; S.room="LIB"; R=online?`users/${S.me}/lib`:"lib";
+  subscribeRoom(); setRole(); renderAll(); renderMusic();
+  setTimeout(()=>{ if (S.cfg.title==="戰術地圖"||!S.cfg.title) patchCfg(Object.keys(S.tokens).length?{title:"我的角色庫"}:{title:"我的角色庫",cols:12,rows:12}); applyTitle(); S.fx.sub="mg"; openSheet("fight"); },500);
+}
+const FB_RULES=`{
+  "rules": {
+    "rooms": {
+      "$room": {
+        ".read": "$room.matches(/^[A-Z0-9]{4,8}$/)",
+        ".write": "$room.matches(/^[A-Z0-9]{4,8}$/)"
+      }
+    },
+    "users": {
+      "$uid": {
+        ".read": "$uid.matches(/^(dc_[0-9]+|d[a-z0-9]+)$/)",
+        ".write": "$uid.matches(/^(dc_[0-9]+|d[a-z0-9]+)$/)"
+      }
+    }
+  }
+}`;
+function fbGuideHtml(){ return `<details style="margin-top:8px"><summary style="cursor:pointer;font-size:13px;font-weight:700">第一次用？Firebase 設定步驟</summary>
+  <ol class="hint" style="padding-left:18px;margin:6px 0">
+    <li>到 Firebase 官網登入 Google 帳號，按「新增專案」（不需要 Google Analytics）。</li>
+    <li>左側「建構」→「Realtime Database」→「建立資料庫」，位置選<b>新加坡（asia-southeast1）</b>，以<b>鎖定模式</b>開始。</li>
+    <li>切到「規則」分頁，把下面的規則整段貼上，按「發布」。</li>
+    <li>回到「資料」分頁，複製最上面的網址（https://…firebasedatabase.app），貼到上面的欄位按「連線」。</li>
+  </ol>
+  <textarea readonly rows="9" style="width:100%;font:12px/1.4 monospace;resize:vertical" id="fbRules">${esc(FB_RULES)}</textarea>
+  <div class="row" style="justify-content:flex-end"><button type="button" class="btn sm" data-h="copyrules">複製規則</button></div>
+  <p class="hint">這份規則：別人沒辦法列出你所有的房間，只有知道房間代碼的人能進房；角色庫依帳號分開存放。免費方案就夠用。<br>注意：規則只能擋「不知道代碼的人」。拿到邀請連結的人仍能讀寫那個房間，GM 密碼也只擋得住一般玩家，請只把連結給團員。</p></details>`; }
+
 /* ============ 存檔 ============ */
 async function saveSnapshot(){
   const name=($("#sName").value||"").trim().slice(0,40)||`存檔 ${new Date().toLocaleString("zh-TW")}`;
@@ -4622,18 +4964,18 @@ function renderHome(msg){
       <p class="hint">請直接點擊 <b>GM 傳給你的邀請連結</b> 加入房間，不需任何設定（點過一次後，這台裝置就會記住連線）。</p>
       <h3>單機備戰／面對面跑團</h3>
       <p class="hint">資料只存在這台裝置，不用連網也能畫地圖與測試角色。</p>
-      <div class="row"><button class="btn gm" data-h="solo">開始單機模式</button></div>
+      <div class="row"><button class="btn gm" data-h="solo">開始單機模式</button><button class="btn" data-h="lib">管理角色</button></div>
       <details style="margin-top:16px;border-top:1px solid var(--line);padding-top:10px">
         <summary style="cursor:pointer;font-size:13px;color:var(--ink-2);font-weight:700">我是 GM，要連接自己的 Firebase 資料庫</summary>
         <p class="hint" style="margin-top:8px">貼上你的 Firebase Realtime Database 網址（只需設定一次，邀請連結會自動帶給你的玩家）。</p>
         <label class="fld"><span>資料庫網址</span><input type="url" id="hDb" placeholder="https://xxxx-default-rtdb.firebasedatabase.app" value="${esc(DB_URL)}"></label>
-        <div class="row" style="justify-content:space-between"><a class="btn" href="https://console.firebase.google.com/" target="_blank" rel="noopener noreferrer" style="text-decoration:none">前往 Firebase 官網 ↗</a><button class="btn primary" data-h="setdb">連線</button></div>
+        <div class="row" style="justify-content:space-between"><a class="btn" href="https://console.firebase.google.com/" target="_blank" rel="noopener noreferrer" style="text-decoration:none">前往 Firebase 官網 ↗</a><button class="btn primary" data-h="setdb">連線</button></div>${fbGuideHtml()}
       </details>`;
   } else if (!DC.get()){
     html+=`<h3>線上跑團請先登入</h3>
     <p class="hint">使用 Discord 帳號登入後即可開新房間或加入朋友的房間，跨裝置自動認出你的角色。</p>
     <button type="button" class="btn dc" data-dc="login" style="width:100%;padding:12px;font-size:16px;margin:6px 0 12px">使用 Discord 登入</button>
-    <div class="row" style="justify-content:flex-end;margin-top:10px"><button class="btn" data-h="solo">單機模式</button></div>`;
+    <div class="row" style="justify-content:flex-end;margin-top:10px"><button class="btn" data-h="lib">管理角色</button><button class="btn" data-h="solo">單機模式</button></div>`;
   } else {
     html+=`<h3>開新房間（GM）</h3>
     <label class="fld"><span>房間名稱</span><input type="text" id="hTitle" maxlength="40" placeholder="例如：輪迴之境 第三章"></label>
@@ -4644,7 +4986,7 @@ function renderHome(msg){
     <h3>加入房間</h3>
     <div class="row"><input type="text" id="hCode" maxlength="6" placeholder="房間代碼" style="flex:1;text-transform:uppercase" class="code" autocapitalize="characters"><button class="btn primary" data-h="join">加入</button></div>
     <div id="recentBox"></div>`;
-    html+=`<div class="row" style="justify-content:flex-end;margin-top:14px"><button class="btn" data-h="solo">單機模式</button></div>`;
+    html+=`<div class="row" style="justify-content:flex-end;margin-top:14px"><button class="btn" data-h="lib">管理角色</button><button class="btn" data-h="solo">單機模式</button></div>`;
   }
   html+=`<p class="err">${esc(msg||"")}</p></div>`;
   h.innerHTML=html; h.classList.add("open");
@@ -4667,6 +5009,8 @@ function renderHome(msg){
     const b=e.target.closest("button[data-h]"); if(!b) return; const a=b.dataset.h;
     if (a==="setdb"){ const v=$("#hDb").value.trim().replace(/\/+$/,""); if(!/^https:\/\/.+/.test(v)){ renderHome("網址要以 https:// 開頭"); return; } lsSet("bm-dburl",v); DB_URL=v; location.href=roomUrl((qs.get("room")||"").toUpperCase()); }
     if (a==="solo") startLocal();
+    if (a==="lib"){ startLib(); return; }
+    if (a==="copyrules"){ const ta=$("#fbRules"); (navigator.clipboard?navigator.clipboard.writeText(ta.value):Promise.reject()).then(()=>toast("規則已複製"),()=>{ ta.select(); toast("請按 Ctrl+C 複製"); }); return; }
     if (a==="join"||a==="go"){ const c=(b.dataset.code||$("#hCode").value).trim().toUpperCase(); if(!/^[A-Z0-9]{4,8}$/.test(c)){ renderHome("房間代碼是 6 個英數字"); return; } location.href=roomUrl(c); }
     if (a==="create"){
       const title=$("#hTitle").value.trim().slice(0,40)||"戰術地圖", pw=$("#hPw").value;
@@ -4722,6 +5066,8 @@ function subscribeRoom(){
   });
   listen(`${R}/fxpend`, v=>{ fxPendSync(v); if (S.tab==="fight") renderPanel(); });
   listen(`${R}/rver`, v=>{ S.rver=v==="3.26"?"3.26":"2.35"; if (S.tab==="fight") renderPanel(); });
+  listen(`${R}/cmode`, v=>{ S.cmode=v==="band"?"band":null; if (S.tab==="fight") renderPanel(); });
+  listen(`${R}/band`, v=>{ S.band=v||{}; if (S.tab==="fight") renderPanel(); });
   listen(`${R}/clog`, v=>{ S.clog=Object.entries(v||{}).map(([id,e])=>({id,...e})).filter(e=>e&&e.at).sort((a,b)=>b.at-a.at); if (S.tab==="fight" && S.fx.sub==="log") renderPanel(); });
   listen(`${R}/music`, v=>{ M.state = v && v.kind && v.src ? v : null; applyMusic(); if (S.tab==="music") renderPanel(); });
   listen(`${R}/playlist`, v=>{ M.playlist=v||{}; if (S.tab==="music") renderPanel(); });
