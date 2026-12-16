@@ -705,16 +705,42 @@ function paint(){
     ctx.drawImage(pxWallSprite, x, y, w, w);
   }
   ctx.restore();
-  const gl=gridLines();
-  for (const [style,segs] of gl){ const edge=style==="edge"; ctx.strokeStyle= edge ? "rgba(232,208,148,.75)" : style; ctx.lineWidth= edge ? 2 : 1; ctx.beginPath();
-    for (let i=0;i<segs.length;i+=3){ const a=segs[i], b=segs[i+1]; if (segs[i+2]){ const px=Math.round(a*s)+.5; ctx.moveTo(px,Math.round(b*s)); ctx.lineTo(px,Math.round((b+1)*s)); } else { const py=Math.round(b*s)+.5; ctx.moveTo(Math.round(a*s),py); ctx.lineTo(Math.round((a+1)*s),py); } }
-    ctx.stroke(); }
-  if (s>=18){
-    ctx.fillStyle="rgba(236,220,174,.32)";
-    const tk=Math.max(2, Math.round(s*0.08));
+  const gl=gridLines(), gw=s>=44?3:2, ew=s>=44?4:3, go=Math.floor(gw/2), eo=Math.floor(ew/2);
+  const segN = s>=32 ? 3 : s>=18 ? 2 : 1;
+  for (const [style,segs] of gl){
+    const edge=style==="edge";
+    if (edge){
+      ctx.fillStyle="rgba(8,12,12,.72)";
+      for (let i=0;i<segs.length;i+=3){ const a=segs[i], b=segs[i+1];
+        if (segs[i+2]) ctx.fillRect(Math.round(a*s)-eo-1, Math.round(b*s)-1, ew+2, Math.ceil(s)+2);
+        else ctx.fillRect(Math.round(a*s)-1, Math.round(b*s)-eo-1, Math.ceil(s)+2, ew+2);
+      }
+      ctx.fillStyle="rgba(232,208,148,.88)";
+      for (let i=0;i<segs.length;i+=3){ const a=segs[i], b=segs[i+1];
+        if (segs[i+2]) ctx.fillRect(Math.round(a*s)-eo, Math.round(b*s), ew, Math.ceil(s));
+        else ctx.fillRect(Math.round(a*s), Math.round(b*s)-eo, Math.ceil(s), ew);
+      }
+    } else {
+      // 像素點陣格線：暗底微陰影 + 點陣分段方塊
+      ctx.fillStyle="rgba(8,12,12,.28)";
+      for (let i=0;i<segs.length;i+=3){ const a=segs[i], b=segs[i+1];
+        if (segs[i+2]) ctx.fillRect(Math.round(a*s)-go+1, Math.round(b*s), gw, Math.ceil(s));
+        else ctx.fillRect(Math.round(a*s), Math.round(b*s)-go+1, Math.ceil(s), gw);
+      }
+      ctx.fillStyle=style;
+      const step=s/segN, dash=Math.max(2, Math.round(step*0.62));
+      for (let i=0;i<segs.length;i+=3){ const a=segs[i], b=segs[i+1];
+        if (segs[i+2]){ const px=Math.round(a*s)-go, y0=b*s; for(let k=0;k<segN;k++) ctx.fillRect(px, Math.round(y0+k*step+step*0.19), gw, dash); }
+        else { const py=Math.round(b*s)-go, x0=a*s; for(let k=0;k<segN;k++) ctx.fillRect(Math.round(x0+k*step+step*0.19), py, dash, gw); }
+      }
+    }
+  }
+  if (s>=16){
+    const tk=Math.max(2, Math.round(s*0.09)), cw=gw;
+    ctx.fillStyle="rgba(244,224,166,.58)";
     for (let y=1;y<rows;y++) for (let x=1;x<cols;x++) if (!isVoid(x,y)&&!isVoid(x-1,y)&&!isVoid(x,y-1)){
       const px=Math.round(x*s), py=Math.round(y*s);
-      ctx.fillRect(px-tk,py,tk*2+1,1); ctx.fillRect(px,py-tk,1,tk*2+1);
+      ctx.fillRect(px-tk,py-go,tk*2+cw,cw); ctx.fillRect(px-go,py-tk,cw,tk*2+cw);
     }
   }
   if (hoverCell && !gesture){
