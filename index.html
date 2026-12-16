@@ -138,6 +138,11 @@ input[type=color]{width:40px;height:34px;padding:0;border:1px solid var(--line);
 #home{background:radial-gradient(ellipse at center,rgba(12,18,17,.45) 0%,rgba(7,11,10,.88) 100%),url("assets/table-surface.jpg") center/cover no-repeat,#0d1413}
 #modal{z-index:35}
 .crop-card{max-width:560px}
+.char-card{max-width:600px}
+.char-head{display:flex;align-items:center;gap:12px;padding-bottom:12px;border-bottom:1px solid var(--line);margin-bottom:12px}
+.char-stats-bar{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px;background:var(--paper);border:1px solid var(--line);border-radius:10px;padding:8px 10px;margin-bottom:12px;text-align:center}
+.char-stats-bar div span{display:block;font-size:11px;color:var(--ink-2)}
+.char-stats-bar div b{font-family:"Chakra Petch",ui-monospace,monospace;font-size:16px;color:var(--brass-2,var(--brass))}
 .pat-card{max-width:480px}
 .preset-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(108px,1fr));gap:9px;margin:8px 0}
 .preset{display:flex;flex-direction:column;align-items:center;gap:4px;padding:7px;border:1px solid var(--line);border-radius:10px;background:var(--paper);color:var(--ink);font:inherit;cursor:pointer;text-align:center;transition:border-color .15s,transform .12s,box-shadow .15s}
@@ -233,6 +238,7 @@ input[type=color]{width:40px;height:34px;padding:0;border:1px solid var(--line);
     <button id="floorTag" class="role floor" hidden></button>
     <span class="sp"></span>
     <button class="hbtn" id="btnSfx" aria-pressed="true" title="切換音效">🔊</button>
+    <button class="hbtn" id="btnChar">角色資料</button>
     <button class="hbtn" id="btnPreview" aria-pressed="false" hidden>玩家視角</button>
     <button class="hbtn" id="btnInvite" hidden>邀請</button>
     <button class="hbtn" id="btnRole" hidden>身分</button>
@@ -1289,12 +1295,13 @@ function renderSelbar(){
     el.classList.add("open"); return; }
   if (!t){ el.classList.remove("open"); el.innerHTML=""; return; }
   if (mp){ el.innerHTML=`<span class="nm">${esc(t.name)}</span><span class="hint">移動 ${fmtM(gridDist(mp.x-t.x,mp.y-t.y))}？再點一次同一格確認</span><button class="btn primary" data-sb="mvGo">確認移動</button><button class="btn" data-sb="mvNo">不移動</button>`; el.classList.add("open"); return; }
-  el.innerHTML=`<span class="nm">${esc(t.name)}</span>${canControl(t)?'<span class="hint">點格子預覽移動</span>':""}<button class="btn" data-sb="fight">${canControl(t)?"戰鬥":"設為目標"}</button><button class="btn" data-sb="detail">詳細</button><button class="btn" data-sb="clear">取消選取</button>`;
+  el.innerHTML=`<span class="nm">${esc(t.name)}</span>${canControl(t)?'<span class="hint">點格子預覽移動</span>':""}${canControl(t)?`<button class="btn gm" data-sb="char">角色資料</button>`:""}<button class="btn" data-sb="fight">${canControl(t)?"戰鬥":"設為目標"}</button><button class="btn" data-sb="detail">詳細</button><button class="btn" data-sb="clear">取消選取</button>`;
   el.classList.add("open");
 }
 $("#selbar").addEventListener("click", e=>{ const b=e.target.closest("button"); if(!b) return;
   if (b.dataset.sb==="bgUp"||b.dataset.sb==="bgDown"){ const r=cv.getBoundingClientRect(), [ax,ay]=s2w(r.width/2,r.height/2); bgScale(b.dataset.sb==="bgUp"?1.02:1/1.02,ax,ay); renderPanel(); }
   if (b.dataset.sb==="bgDone"){ S.tool="select"; renderTools(); draw(); }
+  if (b.dataset.sb==="char" && S.sel) openCharProfile(S.sel);
   if (b.dataset.sb==="detail") openSheet("token");
   if (b.dataset.sb==="fight" && S.sel && S.tokens[S.sel]){ const tt=S.tokens[S.sel]; if (canControl(tt)){ S.fx.who=S.sel; S.fx.sub=tt.cs?"act":"sheet"; } else { S.fx.tgt=S.sel; S.fx.sub="act"; } openSheet("fight"); }
   if (b.dataset.sb==="unbind") unbindTpl(S.selTpl);
@@ -1452,7 +1459,7 @@ function panelToken(){
     if (S.isGM || t.ownerId===S.me){
       h+= (S.combat.order||[]).some(e=>e.tid===S.sel) ? `<p class="hint">已在回合順序中</p>` : `<div class="row"><button class="btn" data-act="addInit" data-id="${S.sel}">加入回合順序</button></div>`;
     }
-    h+=`<div class="row"><button class="btn" data-act="fxOpen" data-id="${S.sel}">${canControl(t)?(t.cs?"戰鬥面板":"建立角色卡"):"設為攻擊目標"}</button></div>`;
+    h+=`<div class="row">${canControl(t)?`<button class="btn gm" data-act="charProfile" data-id="${S.sel}">填寫角色資料</button>`:""}<button class="btn" data-act="fxOpen" data-id="${S.sel}">${canControl(t)?(t.cs?"戰鬥面板":"建立角色卡"):"設為攻擊目標"}</button></div>`;
   } else if (!S.selTpl) h+=`<p class="empty">點地圖上的棋子查看或編輯。${S.isGM?"用下方「新增棋子」放一個到地圖中央。":""}</p>`;
   const list=Object.entries(S.tokens).filter(([,t])=>S.isGM||tokenSeen(t));
   if (list.length) h+=`<h3>地圖上的棋子</h3><div class="list">`+list.map(([id,t])=>`<div class="item">${tokDot(t)}<span class="nm">${esc(t.name)}${t.hidden?' <span class="meta">（隱藏）</span>':""}</span><span class="meta">${t.ownerId?esc(nameOf(t.ownerId)):(t.claimable?"可認領":"")}</span><button class="btn" data-act="focus" data-id="${id}">定位</button></div>`).join("")+`</div>`;
@@ -1466,7 +1473,7 @@ function panelPlayers(){
   if (S.isGM) h+=`<p class="hint">你是 GM，可以移動所有棋子。在棋子面板勾選「開放玩家認領」後，玩家就能在這裡挑一個。</p><div class="row"><button class="btn gm" data-act="addPCs">新增 5 個可認領角色</button></div>`;
   else h+=`<div class="row"><label>你的名字</label><span><b>${esc(S.myName||"未設定")}</b></span><button class="btn" data-act="rename">改名</button></div>`;
   h+=`<h3>我的棋子</h3>`;
-  h+= mine.length ? `<div class="list">`+mine.map(([id,t])=>`<div class="item">${tokDot(t)}<span class="nm">${esc(t.name)}${isCreator(t)?' <span class="meta">（召喚）</span>':""}</span><button class="btn" data-act="focus" data-id="${id}">定位</button>${isCreator(t)?"":`<button class="btn" data-act="releaseId" data-id="${id}">放棄</button>`}</div>`).join("")+`</div>` : `<p class="empty">還沒有。從下面挑一個認領。</p>`;
+  h+= mine.length ? `<div class="list">`+mine.map(([id,t])=>`<div class="item">${tokDot(t)}<span class="nm">${esc(t.name)}${isCreator(t)?' <span class="meta">（召喚）</span>':""}</span><button class="btn gm" data-act="charProfile" data-id="${id}">資料</button><button class="btn" data-act="focus" data-id="${id}">定位</button>${isCreator(t)?"":`<button class="btn" data-act="releaseId" data-id="${id}">放棄</button>`}</div>`).join("")+`</div>` : `<p class="empty">還沒有。從下面挑一個認領。</p>`;
   h+=`<p class="hint">同一支手機或電腦再進來，棋子會自動還是你的。換裝置時，到下面「其他人的棋子」按「取回」並輸入取回碼。認錯了就按「放棄」再重選。</p>`;
   h+=`<h3>可認領的棋子</h3>`;
   h+= open.length ? `<div class="list">`+open.map(([id,t])=>`<div class="item">${tokDot(t)}<span class="nm">${esc(t.name)}</span><span class="meta">${esc(SIZES.find(s=>s.k===t.size)?.n||"")}</span><button class="btn primary" data-act="claim" data-id="${id}">認領</button></div>`).join("")+`</div>` : `<p class="empty">GM 還沒開放任何棋子。</p>`;
@@ -1591,6 +1598,7 @@ body.addEventListener("click", async e => {
   if (a==="reclaim") reclaim(id);
   if (a==="rename") askName(true).then(()=>renderPanel());
   if (a==="focus") focusToken(id);
+  if (a==="charProfile") openCharProfile(id);
   if (a==="addInit"){ const t=S.tokens[id]; if (t && !(S.combat.order||[]).some(x=>x.tid===id)) { combatAdd([{id:uid(),tid:id,by:S.me}]); toast(`「${t.name}」已加入回合順序`); } }
   if (a==="initAddAll"){ const inO=new Set((S.combat.order||[]).map(x=>x.tid)); combatAdd(Object.keys(S.tokens).filter(k=>!inO.has(k)).map(k=>({id:uid(),tid:k,by:S.me}))); }
   if (a==="initCustom"){ const v=($("#iCustom").value||"").trim().slice(0,24); if(!v) return; combatAdd([{id:uid(),name:v,by:S.me}]); }
@@ -2906,6 +2914,7 @@ async function claim(id){
   patchToken(id,{ownerId:S.me, ownerName:S.myName||"玩家", pinHash});
   focusToken(id);
   toast(`你現在控制「${t.name}」`, {label:"點錯了", fn:()=>releaseToken(id, true)});
+  openCharProfile(id);
 }
 function releaseToken(id, quiet){
   const t=S.tokens[id]; if (!t || (t.ownerId!==S.me && !S.isGM)) return;
@@ -4169,6 +4178,137 @@ async function fxClick(a, id, b){
     fxLog(`${t.name} ${label}：${dp>0?dp+"DP":"機運骰"} ${diceTxt(roll)} → ${total} 成功${roll.crit?"（大失敗）":""}`,null,who);
     S.fx.f={...S.fx.f,rwp:false}; renderPanel(); return; }
 }
+/* ============ 統一角色資料視窗 ============ */
+function openCharProfile(initId){
+  const m=$("#modal");
+  let tab="basic";
+  const mine=()=>Object.entries(S.tokens).filter(([,t])=>canControl(t));
+  let curId = (initId && S.tokens[initId] && canControl(S.tokens[initId])) ? initId
+    : (S.sel && S.tokens[S.sel] && canControl(S.tokens[S.sel])) ? S.sel
+    : (mine()[0]?.[0] || null);
+  const close=()=>{ m.classList.remove("open"); m.innerHTML=""; m.onclick=null; m.oninput=null; m.onchange=null; m.onkeydown=null; };
+  function statsBarHtml(t){
+    if (!t || !t.cs) return "";
+    const d=derive(ecs(t));
+    return `<div class="char-stats-bar" id="cpStats">
+      <div><span>生命</span><b>${d.hp}</b></div>
+      <div><span>意志</span><b>${d.wp}</b></div>
+      <div><span>先攻</span><b>${d.init}</b></div>
+      <div><span>速度</span><b>${d.speed}m</b></div>
+      <div><span>防禦</span><b>${d.base}</b></div>
+    </div>`;
+  }
+  function render(){
+    const list=mine();
+    if (!curId || !S.tokens[curId] || !canControl(S.tokens[curId])) curId=list[0]?.[0]||null;
+    const t=curId && S.tokens[curId];
+    if (!t){
+      const open=Object.entries(S.tokens).filter(([,x])=>x.claimable&&!x.ownerId&&!x.hidden);
+      m.innerHTML=`<div class="gate-card char-card">
+        <div class="char-head"><h2 style="margin:0;flex:1">角色資料</h2><button class="close" data-cp="close" aria-label="關閉">×</button></div>
+        <p class="hint">你目前還沒有控制任何角色。先從下方認領一個角色，就能在這裡統一填寫名字、頭像、屬性、技能與武器！</p>
+        ${open.length?`<div class="list">${open.map(([id,x])=>`<div class="item">${tokDot(x)}<span class="nm">${esc(x.name)}</span><button class="btn gm" data-cp="claim" data-id="${id}">認領並填寫資料</button></div>`).join("")}</div>`:`<p class="empty">目前沒有開放認領的角色，請先請 GM 開放棋子。</p>`}
+        <div class="row" style="justify-content:flex-end;margin-top:14px"><button class="btn" data-cp="close">關閉</button></div>
+      </div>`;
+      m.classList.add("open"); return;
+    }
+    const c=csOf(t), ec=ecs(t), ti=t.img&&tokImg(t.img), pdis=canEditProps(t)?"":"disabled";
+    let body="";
+    if (tab==="basic"){
+      body=`<div class="row"><label for="cpName">角色名稱</label><input type="text" id="cpName" value="${esc(t.name)}" maxlength="24" style="flex:1"></div>
+      <div class="row"><label for="cpSize">體型</label><select id="cpSize" ${pdis}>${SIZES.map(s=>`<option value="${s.k}" ${t.size===s.k?"selected":""}>${s.n}（${s.f<1?"共用格":s.f+"×"+s.f+"格"}）</option>`).join("")}</select></div>
+      <div class="row"><label for="cpColor">代表色</label><input type="color" id="cpColor" value="${esc(t.color)}">
+        <label for="cpVis" style="min-width:auto;margin-left:10px">視野</label><input type="number" id="cpVis" class="num" min="0" max="400" step="${S.cfg.meters}" value="${+t.vision||0}" ${pdis}><span class="hint">米</span></div>
+      <div class="row"><label>角色頭像</label>${ti?`<img class="tokthumb" src="${esc(ti.src)}" alt="">`:""}<button class="btn" data-cp="imgPick">${t.img?"更換圖片":"上傳頭像"}</button>${t.img?`<button class="btn" data-cp="imgRm">移除</button>`:""}<input type="file" id="cpImgFile" accept="image/*" hidden></div>
+      <p class="hint">上傳圖片後可自由裁切縮放，會自動壓縮並同步給所有玩家。</p>
+      ${!t.cs?`<div class="fx-card" style="margin-top:12px"><p class="hint" style="margin:0 0 8px">這個角色還沒建立戰鬥數值卡，點擊下方按鈕即可在同一個視窗繼續填寫屬性、技能與武器。</p><button class="btn gm" data-cp="initCs">建立角色卡並填寫數值</button></div>`:""}`;
+    } else if (!t.cs){
+      body=`<div class="fx-card"><p class="hint" style="margin:0 0 10px">尚未建立角色卡（九大屬性、技能、生命與武器）。</p><button class="btn gm" data-cp="initCs">立即建立角色卡</button></div>`;
+    } else if (tab==="stats"){
+      const lg=k=>{ const n=legN(aV(ec,k)); return n?`（傳奇 ${n}）`:""; };
+      const sb=k=>{ const n=skBS(sV(c,k)); return n?`（+${n}）`:""; };
+      const skx=Object.entries(c.skx||{}).filter(([,v])=>v);
+      body=`<h3>九大屬性</h3><div class="fx-grid">${ATTRS.map(([k,n])=>fxN(n+lg(k),`attr.${k}`,aV(c,k))).join("")}</div>
+      <h3>技能與體積</h3><div class="fx-grid">${skList(c).map(([k,n])=>fxN(n+sb(k),`sk.${k}`,sV(c,k))).join("")}${fxN("體積","size",nz(c.size)||5)}</div>
+      ${skx.length?`<div class="row fx-tight">${skx.map(([k,v])=>`<span class="chip">${esc(v.n)}・${CAT_N[v.cat]||"生理系"} <button class="btn sm warn" data-cp="skDel" data-id="${esc(k)}" style="padding:0 6px">×</button></span>`).join("")}</div>`:""}
+      <div class="row"><input type="text" id="cpSkN" maxlength="12" placeholder="自訂技能名稱" style="flex:1;min-width:100px"><select id="cpSkCat">${Object.entries(CAT_N).map(([v,n])=>`<option value="${v}">${n}</option>`).join("")}</select><button class="btn" data-cp="skAdd">新增技能</button></div>`;
+    } else {
+      const wl=c.w||{}, wids=Object.keys(wl).sort((p,q)=>nz(wl[p].at)-nz(wl[q].at));
+      body=`<h3>防禦裝備與資源</h3><div class="fx-grid">${fxN("盔甲防禦","armor",c.armor)}${fxN("天生防禦","nat",c.nat)}${fxN("偏斜防禦","defl",c.defl)}${fxN("格擋武器體積","shield",c.shield)}${fxN("生命 +","hpB",c.hpB)}${fxN("意志 +","wpB",c.wpB)}
+        <label><span>能量池名稱</span><input type="text" data-fx="enName" value="${esc(c.enName||"")}" maxlength="10" placeholder="能量池"></label>${fxN("能量上限","enMax",c.enMax)}${fxN("傷害減免 DR","dr",c.dr)}</div>
+      <h3>武器與攻擊方式</h3>`;
+      for (const wid of wids){ const w=wl[wid], k=WK[w.k]||WK.melee;
+        body+=`<div class="fx-card"><div class="row" style="margin:0 0 6px"><input type="text" data-fx="w.${wid}.n" value="${esc(w.n||"")}" maxlength="20" placeholder="武器名稱" style="flex:1"><button class="btn sm warn" data-cp="wDel" data-id="${wid}" aria-label="刪除武器">×</button></div>
+        <div class="fx-grid">${fxSel("類型",`w.${wid}.k`,Object.entries(WK).map(([v,o])=>[v,o.n]),w.k||"melee")}${fxSel("檢定屬性",`w.${wid}.a`,[["",`預設（${attrName(k.a)}）`],...ATTRS],w.a||"")}${fxSel("使用技能",`w.${wid}.s`,[["",`預設（${skName(k.s,c)}）`],...skList(c).map(x=>[x[0],x[1]])],w.s||"")}${fxN(k.spell?"威力值":"武器傷害",`w.${wid}.dmg`,w.dmg)}${fxSel("傷害級別",`w.${wid}.g`,Object.entries(GRADE),w.g||"l")}${fxN("高速",`w.${wid}.hs`,w.hs)}${fxN("破甲",`w.${wid}.ap`,w.ap)}${k.melee||k.spell?"":fxN("射程（米）",`w.${wid}.rng`,w.rng)}</div></div>`;
+      }
+      body+=`<div class="row"><button class="btn" data-cp="wAdd">新增武器／攻擊方式</button></div>`;
+    }
+    m.innerHTML=`<div class="gate-card char-card">
+      <div class="char-head">${tokDot(t)}
+        <div style="flex:1;min-width:0">
+          ${list.length>1?`<select id="cpPick" style="width:100%;font-weight:700">${list.map(([id,x])=>`<option value="${id}" ${id===curId?"selected":""}>${esc(x.name)}</option>`).join("")}</select>`:`<h2 style="margin:0;font-size:18px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(t.name)}</h2>`}
+          <span class="hint" style="margin:0">${esc(SIZES.find(s=>s.k===t.size)?.n||"")}・所有變更即時儲存</span>
+        </div>
+        <button class="close" data-cp="close" aria-label="關閉">×</button>
+      </div>
+      ${statsBarHtml(t)}
+      <div class="fx-sub" role="tablist">
+        <button type="button" data-cp-tab="basic" aria-pressed="${tab==="basic"}">基本外觀</button>
+        <button type="button" data-cp-tab="stats" aria-pressed="${tab==="stats"}">屬性與技能</button>
+        <button type="button" data-cp-tab="gear" aria-pressed="${tab==="gear"}">裝備與武器</button>
+      </div>
+      <div id="cpBody">${body}</div>
+      <div class="row" style="justify-content:space-between;margin-top:14px;border-top:1px solid var(--line);padding-top:10px">
+        ${t.cs?`<button class="btn" data-cp="toFight">前往戰鬥面板</button>`:`<span></span>`}
+        <button class="btn primary" data-cp="close">完成</button>
+      </div>
+    </div>`;
+    m.classList.add("open");
+  }
+  m.onclick = async e => {
+    if (e.target===m) return close();
+    const tb=e.target.closest("button[data-cp-tab]"); if (tb){ tab=tb.dataset.cpTab; render(); return; }
+    const b=e.target.closest("button[data-cp]"); if (!b) return;
+    const a=b.dataset.cp, id=b.dataset.id;
+    if (a==="close") return close();
+    if (a==="claim"){ close(); await claim(id); return; }
+    if (!curId || !S.tokens[curId]) return;
+    const t=S.tokens[curId], c=csOf(t);
+    if (a==="imgPick"){ const f=$("#cpImgFile"); if (f) f.click(); return; }
+    if (a==="imgRm"){ patchToken(curId,{img:null}); render(); return; }
+    if (a==="initCs"){ patchCs(curId,{size:5,attr:{str:2,dex:2,sta:2,int:2,per:2,res:2,man:2,pre:2,com:2},sk:{},w:{[uid()]:{n:"徒手",k:"brawl",dmg:0,g:"b",dt:"phys",at:Date.now()}}}); if(tab==="basic") tab="stats"; render(); return; }
+    if (a==="skAdd"){ const n=($("#cpSkN")?.value||"").trim().slice(0,12); if (!n){ toast("輸入技能名稱"); return; } const k=skKey(n); if (skList(c).some(x=>x[0]===k||x[1]===n)){ toast("已有同名技能"); return; } patchCs(curId,setPath(c,`skx.${k}`,{n,cat:$("#cpSkCat")?.value||"phys",at:Date.now()})); render(); return; }
+    if (a==="skDel"){ const nc=JSON.parse(JSON.stringify(c)); if(nc.skx) delete nc.skx[id]; if(nc.sk) delete nc.sk[id]; patchCs(curId,nc); render(); return; }
+    if (a==="wAdd"){ patchCs(curId,setPath(c,`w.${uid()}`,{n:"新武器",k:"melee",dmg:1,g:"l",dt:"phys",at:Date.now()})); render(); return; }
+    if (a==="wDel"){ const wl={...(c.w||{})}; delete wl[id]; patchCs(curId,{...c,w:wl}); render(); return; }
+    if (a==="toFight"){ close(); S.fx.who=curId; S.fx.sub=t.cs?"act":"sheet"; openSheet("fight"); }
+  };
+  m.oninput = e => {
+    if (!curId || !S.tokens[curId]) return;
+    const t=S.tokens[curId], id=e.target.id;
+    if (id==="cpName"){ patchToken(curId,{name:e.target.value.slice(0,24)||"無名"}); return; }
+    if (id==="cpColor"){ patchToken(curId,{color:e.target.value}); return; }
+    if (id==="cpVis"){ patchToken(curId,{vision:clamp(+e.target.value||0,0,400)}); return; }
+    const fp=e.target.dataset.fx;
+    if (fp && t.cs){
+      const raw=e.target.type==="number"?(e.target.value===""?0:+e.target.value):e.target.value;
+      const val=(fp.endsWith(".dmg")||fp.endsWith(".hs")||fp.endsWith(".ap")||fp.endsWith(".rng"))?(e.target.value===""?0:+e.target.value):raw;
+      patchCs(curId,setPath(t.cs,fp,val));
+      const sb=$("#cpStats"); if (sb){ const tmp=document.createElement("div"); tmp.innerHTML=statsBarHtml(S.tokens[curId]); if (tmp.firstChild) sb.replaceWith(tmp.firstChild); }
+    }
+  };
+  m.onchange = async e => {
+    if (e.target.id==="cpPick"){ curId=e.target.value; render(); return; }
+    if (!curId || !S.tokens[curId]) return;
+    if (e.target.id==="cpSize"){ patchToken(curId,{size:e.target.value}); render(); return; }
+    if (e.target.id==="cpImgFile"){ const f=e.target.files[0]; e.target.value=""; if (f){ await uploadTokImg(curId,f); render(); } return; }
+    if (e.target.dataset.fx && e.target.tagName==="SELECT") render();
+  };
+  m.onkeydown = e => { if (e.key==="Escape") close(); };
+  render();
+}
+$("#btnChar").onclick = () => openCharProfile();
+
 /* ============ 存檔 ============ */
 async function saveSnapshot(){
   const name=($("#sName").value||"").trim().slice(0,40)||`存檔 ${new Date().toLocaleString("zh-TW")}`;
