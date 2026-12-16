@@ -228,6 +228,25 @@ input[type=color]{width:40px;height:34px;padding:0;border:1px solid var(--line);
 .fx-eff select{max-width:150px}
 .fx-h4{margin:10px 0 4px;font-size:13px;color:var(--muted,#888)}
 .fx-sum div{padding:2px 0}
+/* 頂部更多選單、底部工具彈出列、手機版面板展開 */
+#moreWrap{position:relative}
+#moreMenu{position:absolute;right:0;top:calc(100% + 8px);min-width:176px;background:var(--panel);backdrop-filter:var(--glass);-webkit-backdrop-filter:var(--glass);border:1px solid rgba(216,173,66,.35);border-radius:12px;box-shadow:var(--shadow);padding:6px;display:none;flex-direction:column;gap:4px;z-index:30}
+#moreMenu.open{display:flex;animation:sheetIn .14s ease-out}
+#moreMenu .hbtn{width:100%;text-align:left;border:0;background:transparent;padding:9px 11px;border-radius:8px;display:flex;align-items:center;justify-content:space-between;gap:8px}
+#moreMenu .hbtn[hidden]{display:none}
+#moreMenu .hbtn:hover{background:var(--chip);box-shadow:none}
+#moreMenu .hbtn[aria-pressed="true"]{background:var(--brass);color:var(--brass-ink)}
+#tools{justify-content:center;gap:6px;padding:7px 10px}
+@media (max-width:520px){#tools{justify-content:space-around;gap:2px;padding:6px 4px} .tool{min-width:48px;padding:5px 4px;font-size:11px}}
+#toolPop{position:absolute;left:50%;transform:translateX(-50%);bottom:calc(68px + env(safe-area-inset-bottom,0px));background:var(--panel);backdrop-filter:var(--glass);-webkit-backdrop-filter:var(--glass);border:1px solid rgba(216,173,66,.4);border-radius:14px;box-shadow:var(--shadow);padding:8px;display:none;gap:4px;flex-wrap:wrap;justify-content:center;max-width:calc(100% - 20px);z-index:12}
+#toolPop.open{display:flex;animation:sheetIn .14s ease-out}
+#toolPop .tool{min-width:58px}
+#sheet.full{max-height:88%}
+.sheet-exp{border:0;background:none;color:var(--ink-2);font-size:17px;line-height:1;cursor:pointer;padding:4px 7px;border-radius:6px}
+.sheet-exp:hover{background:var(--chip);color:var(--ink)}
+@media (min-width:820px){.sheet-exp{display:none}}
+@media (max-width:620px){#selbar .hint{display:none} #selbar{padding:5px 6px 5px 10px;gap:4px} #selbar .btn{padding:6px 9px;font-size:13px}}
+#zoom button[data-act="center"]{font-size:16px}
 </style>
 </head>
 <body>
@@ -237,12 +256,18 @@ input[type=color]{width:40px;height:34px;padding:0;border:1px solid var(--line);
     <span id="role" class="role solo">單機</span>
     <button id="floorTag" class="role floor" hidden></button>
     <span class="sp"></span>
-    <button class="hbtn" id="btnSfx" aria-pressed="true" title="切換音效">🔊</button>
-    <button class="hbtn" id="btnChar">角色資料</button>
-    <button class="hbtn" id="btnPreview" aria-pressed="false" hidden>玩家視角</button>
-    <button class="hbtn" id="btnInvite" hidden>邀請</button>
-    <button class="hbtn" id="btnRole" hidden>身分</button>
+    <button class="hbtn" id="btnChar">角色</button>
     <button class="hbtn" id="btnPanel">面板</button>
+    <div id="moreWrap">
+      <button class="hbtn" id="btnMore" aria-expanded="false" aria-label="更多選項">⋯</button>
+      <div id="moreMenu" role="menu">
+        <button class="hbtn" id="btnPreview" aria-pressed="false" hidden>玩家視角</button>
+        <button class="hbtn" id="btnInvite" hidden>邀請玩家</button>
+        <button class="hbtn" id="btnRole" hidden>切換身分</button>
+        <button class="hbtn" id="btnSfx" aria-pressed="true">音效：開</button>
+        <button class="hbtn" id="btnTheme">主題：自動</button>
+      </div>
+    </div>
   </header>
   <div id="stage">
     <canvas id="cv"></canvas>
@@ -250,8 +275,9 @@ input[type=color]{width:40px;height:34px;padding:0;border:1px solid var(--line);
     <div id="status" class="tag" hidden></div>
     <div id="music" hidden><button id="muFab" aria-label="音樂播放器">♪</button><div id="muCard" role="region" aria-label="音樂播放器"><div class="mu-top"><span id="muTitle"></span><span class="mu-kind" id="muKind"></span><button class="btn" id="muMin" aria-label="收起播放器" style="padding:2px 9px">–</button></div><div id="muEmbed"></div><div id="muCtl"></div></div></div>
     <div id="selbar" role="toolbar" aria-label="選取的棋子"></div>
-    <div id="zoom"><button data-z="1.25" aria-label="放大">+</button><button data-z="0.8" aria-label="縮小">−</button></div>
+    <div id="zoom"><button data-z="1.25" aria-label="放大">+</button><button data-z="0.8" aria-label="縮小">−</button><button data-act="center" aria-label="地圖置中" title="地圖置中">⌖</button></div>
   </div>
+  <div id="toolPop" role="menu" aria-label="子工具"></div>
   <nav id="tools" aria-label="工具"></nav>
   <section id="sheet" aria-label="面板">
     <div class="sheet-head" role="tablist" id="tabs"></div>
@@ -330,7 +356,7 @@ const SFX = (() => {
     g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
     s.connect(f); f.connect(g); g.connect(c.destination); s.start(t);
   }
-  const syncBtn = () => { const b = $("#btnSfx"); if (!b) return; b.textContent = on ? "🔊" : "🔇"; b.setAttribute("aria-pressed", String(on)); };
+  const syncBtn = () => { const b = $("#btnSfx"); if (!b) return; b.textContent = on ? "音效：開" : "音效：關"; b.setAttribute("aria-pressed", String(on)); };
   const api = {
     get enabled() { return on; },
     toggle() { on = !on; lsSet("bm-sfx", on ? "1" : "0"); syncBtn(); if (on) api.click(); },
@@ -1266,7 +1292,7 @@ window.addEventListener("keydown", e => {
     else if (S.selTpl && canDeleteTpl(S.templates[S.selTpl])) { delTemplate(S.selTpl); S.selTpl=null; renderPanel(); }
     else if (S.sel && canDeleteToken(S.tokens[S.sel])) { deleteTokenFull(S.sel); renderPanel(); }
   }
-  if (e.key==="Escape"){ S.ruler=null; cancelGesture(); clearSel(); }
+  if (e.key==="Escape"){ S.ruler=null; closeToolPop(); const mm=$("#moreMenu"); if(mm){ mm.classList.remove("open"); $("#btnMore").setAttribute("aria-expanded","false"); } cancelGesture(); clearSel(); }
   if (e.key==="Enter" && movePrev()) doMovePrev();
 });
 function myColor(){ const mine=Object.values(S.tokens).find(t=>t.ownerId===S.me); return mine?.color || (S.isGM?"#d0602f":"#3f8f96"); }
@@ -1295,7 +1321,7 @@ function renderSelbar(){
     el.classList.add("open"); return; }
   if (!t){ el.classList.remove("open"); el.innerHTML=""; return; }
   if (mp){ el.innerHTML=`<span class="nm">${esc(t.name)}</span><span class="hint">移動 ${fmtM(gridDist(mp.x-t.x,mp.y-t.y))}？再點一次同一格確認</span><button class="btn primary" data-sb="mvGo">確認移動</button><button class="btn" data-sb="mvNo">不移動</button>`; el.classList.add("open"); return; }
-  el.innerHTML=`<span class="nm">${esc(t.name)}</span>${canControl(t)?'<span class="hint">點格子預覽移動</span>':""}${canControl(t)?`<button class="btn gm" data-sb="char">角色資料</button>`:""}<button class="btn" data-sb="fight">${canControl(t)?"戰鬥":"設為目標"}</button><button class="btn" data-sb="detail">詳細</button><button class="btn" data-sb="clear">取消選取</button>`;
+  el.innerHTML=`<span class="nm">${esc(t.name)}</span>${canControl(t)?'<span class="hint">點格子預覽移動</span>':""}${canControl(t)?`<button class="btn gm" data-sb="char">資料</button>`:""}<button class="btn" data-sb="fight">${canControl(t)?"戰鬥":"目標"}</button><button class="btn" data-sb="detail">詳細</button><button class="btn" data-sb="clear" aria-label="取消選取">×</button>`;
   el.classList.add("open");
 }
 $("#selbar").addEventListener("click", e=>{ const b=e.target.closest("button"); if(!b) return;
@@ -1314,6 +1340,7 @@ $("#selbar").addEventListener("click", e=>{ const b=e.target.closest("button"); 
   if (b.dataset.sb==="tplColor" && S.selTpl){ const cur=(S.templates[S.selTpl]?.color||"").toLowerCase(), i=FX_COLORS.findIndex(([h])=>h===cur); setTplColor(S.selTpl, FX_COLORS[(i+1)%FX_COLORS.length][0]); draw(); }
   if (b.dataset.sb==="mvNo"){ S.movePrev=null; draw(); } });
 $("#zoom").addEventListener("click", e=>{ const b=e.target.closest("button"); if(!b) return;
+  if (b.dataset.act==="center"){ fitView(); return; }
   const r=cv.getBoundingClientRect(), ns=clamp(S.view.s*(+b.dataset.z),8,140), q=ns/S.view.s, cx=r.width/2, cy=r.height/2;
   S.view.x=cx-(cx-S.view.x)*q; S.view.y=cy-(cy-S.view.y)*q; S.view.s=ns; draw(); });
 
@@ -1337,42 +1364,61 @@ const ICONS = {
   bg:'<rect x="3" y="5" width="18" height="14" rx="1.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M5 17l5-6 4 4 2-2 3 4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><circle cx="16" cy="9" r="1.6" fill="currentColor"/>',
 };
 const svg = k => `<svg viewBox="0 0 24 24" aria-hidden="true">${ICONS[k]}</svg>`;
-function renderTools(){
-  const pn=S.patterns[S.patSel]?.name||""; const T=[["select","選取"],["arrow","箭頭"],["ruler","量尺"],null,["circle","圓形"],["cone","錐形",`${S.coneAngle}°`],["rect","矩形"],["line","直線"],["pat","自訂",pn.length>5?pn.slice(0,5)+"…":pn]];
-  let h="";
-  for (const t of T){ if(!t){ h+='<span class="divider"></span>'; continue; }
-    h+=`<button class="tool" data-tool="${t[0]}" aria-pressed="${S.tool===t[0]}">${svg(t[0])}<span>${t[1]}</span>${t[2]?`<span class="sub num">${t[2]}</span>`:""}</button>`; }
-  h+='<span class="divider"></span>';
-  if (S.tool==="bg" && !(S.isGM && S.cfg.bgId)) S.tool="select";
-  if (S.isGM && S.cfg.bgId) h+=`<button class="tool gmonly" data-tool="bg" aria-pressed="${S.tool==="bg"}">${svg("bg")}<span>底圖</span></button>`;
-  if (S.isGM) for (const t of [["walls","牆壁"],["reveal","揭露區"],["shape","地形"],["area","區域"]]) h+=`<button class="tool gmonly" data-tool="${t[0]}" aria-pressed="${S.tool===t[0]}">${svg(t[0])}<span>${t[1]}</span></button>`;
-  h+=`<button class="tool${S.isGM?" gmonly":""}" data-act="add">${svg("add")}<span>${S.isGM?"新增棋子":"新增召喚"}</span></button>`;
-  h+='<span class="divider"></span>';
-  h+=`<button class="tool" data-act="clearTpl">${svg("clear")}<span>${S.isGM?"清除標記":"清我的標記"}</span></button>`;
-  h+=`<button class="tool" data-act="center">${svg("center")}<span>置中</span></button>`;
-  $("#tools").innerHTML=h;
+const RANGE_TOOLS=[["circle","圓形"],["cone","錐形"],["rect","矩形"],["line","直線"],["pat","自訂"]];
+const LAYER_TOOLS=[["walls","牆壁"],["reveal","揭露區"],["shape","地形"],["area","區域"]];
+let openToolGrp=null;
+function closeToolPop(){ openToolGrp=null; const p=$("#toolPop"); if(p){ p.classList.remove("open"); p.innerHTML=""; } }
+function renderToolPop(){
+  const p=$("#toolPop"); if (!openToolGrp){ p.classList.remove("open"); p.innerHTML=""; return; }
+  const items = openToolGrp==="range"
+    ? RANGE_TOOLS.map(([k,n])=>[k,n,k==="cone"?`${S.coneAngle}°`:k==="pat"?((S.patterns[S.patSel]?.name||"").slice(0,5)):""])
+    : [...(S.isGM&&S.cfg.bgId?[["bg","底圖"]]:[]), ...LAYER_TOOLS];
+  p.innerHTML=items.map(([k,n,sub])=>`<button class="tool${openToolGrp==="layer"?" gmonly":""}" data-tool="${k}" aria-pressed="${S.tool===k}">${svg(k)}<span>${n}</span>${sub?`<span class="sub num">${esc(sub)}</span>`:""}</button>`).join("");
+  p.classList.add("open");
 }
-$("#tools").addEventListener("click", e => {
-  const b=e.target.closest("button"); if(!b) return;
+function renderTools(){
+  const rActive=RANGE_TOOLS.some(([k])=>S.tool===k), rCur=RANGE_TOOLS.find(([k])=>S.tool===k);
+  const lActive=S.tool==="bg"||LAYER_TOOLS.some(([k])=>S.tool===k), lCur=S.tool==="bg"?["bg","底圖"]:LAYER_TOOLS.find(([k])=>S.tool===k);
+  if (S.tool==="bg" && !(S.isGM && S.cfg.bgId)) S.tool="select";
+  let h=`<button class="tool" data-tool="select" aria-pressed="${S.tool==="select"}">${svg("select")}<span>選取</span></button>`;
+  h+=`<button class="tool" data-tool="arrow" aria-pressed="${S.tool==="arrow"}">${svg("arrow")}<span>箭頭</span></button>`;
+  h+=`<button class="tool" data-tool="ruler" aria-pressed="${S.tool==="ruler"}">${svg("ruler")}<span>量尺</span></button>`;
+  h+=`<button class="tool" data-grp="range" aria-pressed="${rActive||openToolGrp==="range"}">${svg(rCur?rCur[0]:"circle")}<span>${rCur?rCur[1]:"範圍"} ▾</span></button>`;
+  if (S.isGM) h+=`<button class="tool gmonly" data-grp="layer" aria-pressed="${lActive||openToolGrp==="layer"}">${svg(lCur?lCur[0]:"walls")}<span>${lCur?lCur[1]:"圖層"} ▾</span></button>`;
+  h+=`<button class="tool${S.isGM?" gmonly":""}" data-act="add">${svg("add")}<span>${S.isGM?"新增":"召喚"}</span></button>`;
+  h+=`<button class="tool" data-act="clearTpl">${svg("clear")}<span>清除</span></button>`;
+  $("#tools").innerHTML=h;
+  if (openToolGrp) renderToolPop();
+}
+function onToolBtnClick(b){
+  if (b.dataset.grp){ openToolGrp = openToolGrp===b.dataset.grp ? null : b.dataset.grp; renderTools(); if (!openToolGrp) closeToolPop(); return; }
   if (b.dataset.tool){
     const t=b.dataset.tool;
-    if (t==="area" && !(S.cfg.areas&&S.cfg.areas[S.areaSel])){ openSheet("map"); toast("先在面板「房間區域」新增或選擇一個區域"); return; }
+    if (t==="area" && !(S.cfg.areas&&S.cfg.areas[S.areaSel])){ closeToolPop(); openSheet("map"); toast("先在面板「房間區域」新增或選擇一個區域"); return; }
     if (t==="shape") toast("從地圖內開始塗＝挖掉格子；從外面空白處開始塗＝加上格子");
-    if (t==="pat" && (S.tool==="pat" || !S.patterns[S.patSel])){ S.tool="pat"; renderTools(); openPatPanel(); return; }
+    if (t==="pat" && (S.tool==="pat" || !S.patterns[S.patSel])){ S.tool="pat"; closeToolPop(); renderTools(); openPatPanel(); return; }
     if (t==="pat") toast(`「${S.patterns[S.patSel].name}」：點格子或自己的棋子放置，按住拖曳轉方向（8 方向）。再按一次「自訂」換範圍`);
     if (t==="cone" && S.tool==="cone"){ S.coneAngle = S.coneAngle===90?60:S.coneAngle===60?53:90; toast(`錐形角度 ${S.coneAngle}°`); }
-    S.tool=t; if(t!=="ruler") S.ruler=null; if (t==="bg") toast("拖曳移動底圖，用 −/+ 或滑鼠滾輪縮放"); renderTools(); draw(); return;
+    S.tool=t; if(t!=="ruler") S.ruler=null; if (t==="bg") toast("拖曳移動底圖，用 −/+ 或滑鼠滾輪縮放");
+    if (b.closest("#toolPop") && !(t==="cone")) closeToolPop();
+    renderTools(); draw(); return;
   }
   const a=b.dataset.act;
-  if (a==="add") addToken();
-  if (a==="center") fitView();
+  if (a==="add"){ closeToolPop(); addToken(); }
   if (a==="clearTpl"){
+    closeToolPop();
     const ids=Object.entries(S.templates).filter(([,t])=>canDeleteTpl(t)).map(([id])=>id);
     const aids=Object.entries(S.arrows).filter(([,x])=>canDeleteArrow(x)).map(([id])=>id);
     if (!ids.length && !aids.length) { toast("沒有可清除的範圍或箭頭"); return; }
     ids.forEach(delTemplate); aids.forEach(delArrow); S.selTpl=null; S.selArrow=null; renderPanel();
     toast(`已清除 ${ids.length} 個範圍、${aids.length} 個箭頭`);
   }
+}
+$("#tools").addEventListener("click", e => { const b=e.target.closest("button"); if(b) onToolBtnClick(b); });
+$("#toolPop").addEventListener("click", e => { const b=e.target.closest("button"); if(b) onToolBtnClick(b); });
+document.addEventListener("pointerdown", e => {
+  if (openToolGrp && !e.target.closest("#tools,#toolPop")) closeToolPop();
+  const mm=$("#moreMenu"); if (mm && mm.classList.contains("open") && !e.target.closest("#moreWrap")){ mm.classList.remove("open"); $("#btnMore").setAttribute("aria-expanded","false"); }
 });
 function fitView(){
   const r=cv.getBoundingClientRect(), {cols,rows}=S.cfg; if(!r.width) return;
@@ -1401,6 +1447,12 @@ function addToken(){
 $("#floorTag").onclick=()=>{ if (S.isGM) openSheet("map"); else toast(`目前在「${S.cfg.floorName||"1F"}」，由 GM 切換樓層`); };
 $("#btnPanel").onclick=()=>{ $("#sheet").classList.contains("open") ? closeSheet() : openSheet(S.tab); };
 $("#btnPreview").onclick=()=>{ S.preview=!S.preview; $("#btnPreview").setAttribute("aria-pressed",S.preview); visCache.key=null; draw(); };
+$("#btnMore").onclick=()=>{ const m=$("#moreMenu"), o=m.classList.toggle("open"); $("#btnMore").setAttribute("aria-expanded",String(o)); };
+$("#moreMenu").addEventListener("click", e=>{ const b=e.target.closest("button"); if(!b || b.id==="btnSfx" || b.id==="btnTheme") return; $("#moreMenu").classList.remove("open"); $("#btnMore").setAttribute("aria-expanded","false"); });
+{ const modes=[["","自動"],["dark","深色"],["light","淺色"]]; let th=ls("bm-theme")||"";
+  const applyTh=()=>{ th?document.documentElement.setAttribute("data-theme",th):document.documentElement.removeAttribute("data-theme"); const n=(modes.find(m=>m[0]===th)||modes[0])[1]; const b=$("#btnTheme"); if(b) b.textContent=`主題：${n}`; };
+  applyTh(); $("#btnTheme").onclick=()=>{ const i=(modes.findIndex(m=>m[0]===th)+1)%modes.length; th=modes[i][0]; lsSet("bm-theme",th||null); applyTh(); draw(); };
+}
 function openSheet(tab){ S.tab=tab||S.tab; $("#sheet").classList.add("open"); renderPanel(); }
 function closeSheet(){ $("#sheet").classList.remove("open"); }
 function tabsFor(){ const t=[["token","棋子"],["fight","戰鬥"],["init","回合"],["pats","範圍"],["players","認領"]]; if (S.isGM) t.push(["music","音樂"],["map","地圖"],["saves","存檔"]); return t; }
@@ -1411,11 +1463,11 @@ function renderPanel(){
   if (ae && $("#sheetBody").contains(ae) && ae.matches("input[type=text],input[type=number]")) { panelDirty=true; return; }
   panelDirty=false;
   const tabs=tabsFor(); if(!tabs.some(t=>t[0]===S.tab)) S.tab="token";
-  $("#tabs").innerHTML = tabs.map(([k,n])=>`<button class="tab" role="tab" data-tab="${k}" aria-selected="${S.tab===k}">${n}</button>`).join("") + `<button class="close" aria-label="關閉面板" data-close>×</button>`;
+  $("#tabs").innerHTML = tabs.map(([k,n])=>`<button class="tab" role="tab" data-tab="${k}" aria-selected="${S.tab===k}">${n}</button>`).join("") + `<button class="sheet-exp" data-exp aria-label="展開或收合面板" title="展開／收合">${$("#sheet").classList.contains("full")?"⤡":"⤢"}</button><button class="close" aria-label="關閉面板" data-close>×</button>`;
   const body=$("#sheetBody");
   body.innerHTML = S.tab==="token"?panelToken() : S.tab==="players"?panelPlayers() : S.tab==="init"?panelInit() : S.tab==="map"?panelMap() : S.tab==="music"?panelMusic() : S.tab==="pats"?panelPats() : S.tab==="fight"?panelFight() : panelSaves();
 }
-$("#tabs").addEventListener("click", e => { const b=e.target.closest("button"); if(!b) return; if (b.dataset.close!==undefined) return closeSheet(); S.tab=b.dataset.tab; renderPanel(); });
+$("#tabs").addEventListener("click", e => { const b=e.target.closest("button"); if(!b) return; if (b.dataset.close!==undefined) return closeSheet(); if (b.dataset.exp!==undefined){ $("#sheet").classList.toggle("full"); b.textContent=$("#sheet").classList.contains("full")?"⤡":"⤢"; return; } S.tab=b.dataset.tab; renderPanel(); });
 function onlineIds(){ return Object.entries(S.peers).filter(([id,p])=>id!==S.me && p && p.name).map(([id])=>id); }
 function ownerOptions(cur){
   const on=new Set(onlineIds());
