@@ -121,6 +121,9 @@ input[type=color]{width:40px;height:34px;padding:0;border:1px solid var(--line);
 .btn:active:not(:disabled){transform:scale(.97)}
 .btn.primary{background:var(--ink);color:var(--paper);border-color:var(--ink);font-weight:600}
 .btn.gm{background:linear-gradient(135deg,var(--brass),var(--brass-2));color:var(--brass-ink);border-color:var(--brass);font-weight:700;box-shadow:0 3px 12px rgba(216,173,66,.26)}
+.btn.dc{background:#5865F2;border-color:#5865F2;color:#fff;font-weight:600}
+.dc-bar{display:flex;align-items:center;gap:8px;padding:8px 10px;border:1px solid rgba(88,101,242,.45);background:rgba(88,101,242,.12);border-radius:10px;margin:8px 0}
+.dc-bar img{width:28px;height:28px;border-radius:50%;object-fit:cover;flex:0 0 28px}
 .btn.warn{color:var(--danger);border-color:var(--danger)}
 .btn:disabled{opacity:.45;cursor:default}
 .switch{display:flex;align-items:center;gap:8px;font-size:14px;cursor:pointer;margin:6px 0}
@@ -268,6 +271,7 @@ input[type=color]{width:40px;height:34px;padding:0;border:1px solid var(--line);
         <button class="hbtn" id="btnRole" hidden>切換身分</button>
         <button class="hbtn" id="btnSfx" aria-pressed="true">音效：開</button>
         <button class="hbtn" id="btnTheme">主題：自動</button>
+        <button class="hbtn" id="btnDc">Discord 登入</button>
       </div>
     </div>
   </header>
@@ -298,6 +302,7 @@ input[type=color]{width:40px;height:34px;padding:0;border:1px solid var(--line);
    留空也可以：第一次打開時頁面會請 GM 貼上，並自動帶進邀請連結。
    ===================================================================== */
 const FIREBASE_DB_URL = "";
+const DISCORD_CLIENT_ID = "1582648638696456244";
 
 (() => {
 "use strict";
@@ -446,11 +451,71 @@ function onWriteError(e){
 }
 const w = p => p.catch(onWriteError);
 
+/* ============ Discord OAuth2 ============ */
+const DC = (() => {
+  const get = () => { try { return JSON.parse(ls("bm-dc") || "null"); } catch { return null; } };
+  const syncBtn = () => {
+    const b = $("#btnDc"); if (!b) return;
+    const u = get(); b.textContent = u ? `DC：${u.name}` : "Discord 登入";
+  };
+  function barHtml(){
+    const u = get();
+    if (u) return `<div class="dc-bar">${u.avatar?`<img src="${esc(u.avatar)}" alt="">`:""}<span style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:13px">Discord：<b>${esc(u.name)}</b></span><button type="button" class="btn sm" data-dc="logout">登出</button></div>`;
+    return `<div class="dc-bar"><span style="flex:1;font-size:13px">用 Discord 登入，換手機自動認出角色</span><button type="button" class="btn sm dc" data-dc="login">Discord 登入</button></div>`;
+  }
+  function login(){
+    if (!DISCORD_CLIENT_ID) return;
+    lsSet("bm-dc-ret", location.search || "");
+    if (DB_URL) lsSet("bm-dburl", DB_URL);
+    const redir = location.origin + location.pathname;
+    location.href = `https://discord.com/oauth2/authorize?client_id=${encodeURIComponent(DISCORD_CLIENT_ID)}&response_type=token&redirect_uri=${encodeURIComponent(redir)}&scope=identify`;
+  }
+  function logout(){
+    lsSet("bm-dc", null);
+    S.me = ls("bm-dev") || (()=>{ const v="d"+uid(); lsSet("bm-dev",v); return v; })();
+    syncBtn();
+    if (S.online) ref(`${R}/presence/${S.me}`).update({name:S.myName||"?",role:S.isGM?"gm":"player",at:Date.now()}).catch(()=>{});
+    if ($("#home").classList.contains("open")) renderHome();
+    if ($("#gate").classList.contains("open")) openGate();
+    toast("已登出 Discord");
+  }
+  async function handleCallback(){
+    if (!location.hash || location.hash.indexOf("access_token=")<0) return;
+    const hp = new URLSearchParams(location.hash.slice(1));
+    const tok = hp.get("access_token");
+    const ret = ls("bm-dc-ret") || ""; lsSet("bm-dc-ret", null);
+    history.replaceState(null, "", location.pathname + ret);
+    if (ret){
+      const nqs = new URLSearchParams(ret);
+      if (nqs.get("db") && !FIREBASE_DB_URL) DB_URL = nqs.get("db");
+      for (const [k,v] of nqs.entries()) qs.set(k,v);
+    }
+    if (!tok) return;
+    try{
+      const r = await fetch("https://discord.com/api/users/@me", { headers: { Authorization: "Bearer " + tok } });
+      if (!r.ok) return;
+      const u = await r.json();
+      if (!u || !u.id) return;
+      const prof = { id: u.id, name: u.global_name || u.username || "Discord", avatar: u.avatar ? `https://cdn.discordapp.com/avatars/${u.id}/${u.avatar}.png?size=64` : "" };
+      lsSet("bm-dc", JSON.stringify(prof));
+      S.me = "dc_" + prof.id;
+      if (!S.myName){ S.myName = prof.name.slice(0,16); lsSet("bm-name", S.myName); }
+      toast(`已登入 Discord：${prof.name}`);
+    }catch(e){ console.warn("Discord auth error", e); }
+  }
+  document.addEventListener("DOMContentLoaded", syncBtn);
+  document.addEventListener("click", e => {
+    const b = e.target.closest("[data-dc]"); if (b){ if (b.dataset.dc==="login") login(); else logout(); return; }
+    if (e.target.closest("#btnDc")){ const u=get(); if(u){ if(confirm("要登出目前的 Discord 帳號嗎？")) logout(); } else login(); }
+  });
+  return { get, barHtml, login, logout, handleCallback, syncBtn };
+})();
+
 /* ============ 狀態 ============ */
 const S = {
   cfg: {...DEFAULT_CFG},
   tokens: {}, templates: {}, combat: {round:1, turn:0, order:[]},
-  me: ls("bm-dev") || (()=>{ const v="d"+uid(); lsSet("bm-dev",v); return v; })(),
+  me: (()=>{ try{ const u=JSON.parse(ls("bm-dc")||"null"); if(u&&u.id) return "dc_"+u.id; }catch{} return ls("bm-dev") || (()=>{ const v="d"+uid(); lsSet("bm-dev",v); return v; })(); })(),
   myName: ls("bm-name") || "",
   isGM: false, online: false, room: "", meta: null,
   view: {x:40, y:40, s:44},
@@ -4415,6 +4480,7 @@ function openGate(err){
   const remembered = ls("bm-gm-"+S.room);
   const gmOk = remembered && S.meta && remembered===S.meta.gmHash;
   g.innerHTML=`<div class="gate-card"><h2>${esc(S.cfg.title||"戰術地圖")}</h2><p class="hint">房間代碼 <span class="code">${esc(S.room)}</span></p>
+  ${DC.barHtml()}
   <label class="fld"><span>你的名字</span><input type="text" id="gName" value="${esc(S.myName)}" maxlength="16" placeholder="例如：小明"></label>
   <button class="choice pl" data-role="player"><b>我是玩家</b><span id="gMine">${esc(gateMineText())}</span></button>
   <button class="choice gm" data-role="gm"><b>我是 GM</b><span>${gmOk?"這台裝置已記住 GM 身分。":"需要輸入開房時設定的 GM 密碼。"}</span></button>
@@ -4470,7 +4536,7 @@ function renderHome(msg){
   const h=$("#home");
   let recent=[]; try{ recent=JSON.parse(ls("bm-recent")||"[]"); }catch{}
   const noFb = typeof firebase==="undefined";
-  let html=`<div class="gate-card"><div class="home-hero"><img src="assets/home-banner.jpg" alt=""><div class="home-hero-title"><h2>戰術地圖</h2><span class="ver">Tabletop VTT</span></div></div>`;
+  let html=`<div class="gate-card"><div class="home-hero"><img src="assets/home-banner.jpg" alt=""><div class="home-hero-title"><h2>戰術地圖</h2><span class="ver">Tabletop VTT</span></div></div>${DC.barHtml()}`;
   if (!fb){
     html+= noFb
       ? `<p class="hint">載入線上元件失敗，請檢查網路後重新整理。</p>`
@@ -4576,6 +4642,8 @@ function startLocal(){
   } }, 300);
 }
 async function boot(){
+  await DC.handleCallback();
+  DC.syncBtn();
   new ResizeObserver(resize).observe($("#stage"));
   renderTools(); setRole(); applyTitle();
   requestAnimationFrame(()=>{ resize(); fitView(); });
