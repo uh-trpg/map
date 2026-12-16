@@ -4413,10 +4413,19 @@ function renderHome(msg){
   const noFb = typeof firebase==="undefined";
   let html=`<div class="gate-card"><div class="home-hero"><img src="assets/home-banner.jpg" alt=""><div class="home-hero-title"><h2>戰術地圖</h2><span class="ver">Tabletop VTT</span></div></div>`;
   if (!fb){
-    html+=`<p class="hint">${noFb?"載入線上元件失敗，請檢查網路後重新整理。":"還沒連上線上資料庫。GM 第一次使用時，貼上 Firebase Realtime Database 網址（只要一次，之後會自動帶在邀請連結裡）。"}</p>
-    ${noFb?"":`<label class="fld"><span>資料庫網址</span><input type="url" id="hDb" placeholder="https://xxxx-default-rtdb.firebasedatabase.app" value="${esc(DB_URL)}"></label><div class="row" style="justify-content:space-between"><a class="btn" href="https://console.firebase.google.com/" target="_blank" rel="noopener noreferrer" style="text-decoration:none">前往 Firebase 官網 ↗</a><button class="btn primary" data-h="setdb">連線</button></div>`}
-    <h3>先試試看</h3><p class="hint">單機模式：資料只存在這台裝置，適合自己備戰或面對面用一支平板。</p>
-    <div class="row"><button class="btn" data-h="solo">開始單機模式</button></div>`;
+    html+= noFb
+      ? `<p class="hint">載入線上元件失敗，請檢查網路後重新整理。</p>`
+      : `<h3>我是玩家</h3>
+      <p class="hint">請直接點擊 <b>GM 傳給你的邀請連結</b> 加入房間，不需任何設定（點過一次後，這台裝置就會記住連線）。</p>
+      <h3>單機備戰／面對面跑團</h3>
+      <p class="hint">資料只存在這台裝置，不用連網也能畫地圖與測試角色。</p>
+      <div class="row"><button class="btn gm" data-h="solo">開始單機模式</button></div>
+      <details style="margin-top:16px;border-top:1px solid var(--line);padding-top:10px">
+        <summary style="cursor:pointer;font-size:13px;color:var(--ink-2);font-weight:700">我是 GM，要連接自己的 Firebase 資料庫</summary>
+        <p class="hint" style="margin-top:8px">貼上你的 Firebase Realtime Database 網址（只需設定一次，邀請連結會自動帶給你的玩家）。</p>
+        <label class="fld"><span>資料庫網址</span><input type="url" id="hDb" placeholder="https://xxxx-default-rtdb.firebasedatabase.app" value="${esc(DB_URL)}"></label>
+        <div class="row" style="justify-content:space-between"><a class="btn" href="https://console.firebase.google.com/" target="_blank" rel="noopener noreferrer" style="text-decoration:none">前往 Firebase 官網 ↗</a><button class="btn primary" data-h="setdb">連線</button></div>
+      </details>`;
   } else {
     html+=`<h3>開新房間（GM）</h3>
     <label class="fld"><span>房間名稱</span><input type="text" id="hTitle" maxlength="40" placeholder="例如：輪迴之境 第三章"></label>
