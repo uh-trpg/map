@@ -10,6 +10,7 @@
 <link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;600;700&family=Cinzel:wght@600;700&family=Noto+Sans+TC:wght@400;500;700&display=swap" rel="stylesheet">
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
 <style>
 :root{
   --ink:#1b2527; --ink-2:#526163; --paper:#eceee6; --panel:rgba(246,247,242,.92); --line:rgba(160,168,152,.55);
@@ -303,6 +304,9 @@ input[type=color]{width:40px;height:34px;padding:0;border:1px solid var(--line);
    留空也可以：第一次打開時頁面會請 GM 貼上，並自動帶進邀請連結。
    ===================================================================== */
 const FIREBASE_DB_URL = "";
+// 選填：權限保護（Discord 身分由 auth-worker 驗證）。db 是要套用的資料庫網址，apiKey 是 Firebase 網頁 API 金鑰，worker 是 Worker 網址。
+// 三個都填了，用這個資料庫的房間就會啟用：沒認領只能看、只能動自己的棋子、GM 操作只有 GM 能做。
+const SECURE_SITE = { db:"https://trpg-map-96ad5-default-rtdb.asia-southeast1.firebasedatabase.app", apiKey:"AIzaSyAA6C3VdjAw6LvGJsLlxvSfxpmI4IT3LBI", worker:"https://trpg-auth.qwe17283991.workers.dev" };
 const DISCORD_CLIENT_ID = "1582648638696456244";
 
 (() => {
@@ -413,12 +417,77 @@ const confirmBox = (title, text, ok="確定") => dialog({title, text, ok, danger
 /* ============ 資料層：Firebase 或本機 ============ */
 const qs = new URLSearchParams(location.search);
 let DB_URL = FIREBASE_DB_URL || qs.get("db") || ls("bm-dburl") || "";
-let fb = null;
+const secKey = () => "bm-sec:" + DB_URL;
+let SEC = (()=>{ try{ return JSON.parse(ls(secKey())||"null")||{}; }catch{ return {}; } })();
+if (qs.get("k") && qs.get("a")) { SEC={k:qs.get("k"), a:qs.get("a")}; lsSet(secKey(), JSON.stringify(SEC)); }
+const SITE_SEC = () => !!(SECURE_SITE.db && DB_URL===SECURE_SITE.db && SECURE_SITE.apiKey && SECURE_SITE.worker);
+let API_KEY = SITE_SEC() ? SECURE_SITE.apiKey : (SEC.k||"");
+let AUTH_URL = SITE_SEC() ? SECURE_SITE.worker : (SEC.a||"");
+let fb = null, authP = Promise.resolve(null);
+const SECURE = () => !!(API_KEY && AUTH_URL && fb && typeof firebase!=="undefined" && firebase.auth);
 function initFirebase(url){
   if (!url || typeof firebase==="undefined") return null;
-  try { const app = firebase.apps.length ? firebase.app() : firebase.initializeApp({databaseURL:url}); return app.database(); }
+  try {
+    const pid=(()=>{ try{ return new URL(url).hostname.split(".")[0].replace(/-default-rtdb$/,""); }catch{ return ""; } })();
+    const conf={databaseURL:url}; if (API_KEY){ conf.apiKey=API_KEY; if (pid){ conf.projectId=pid; conf.authDomain=pid+".firebaseapp.com"; } }
+    const app = firebase.apps.length ? firebase.app() : firebase.initializeApp(conf);
+    if (API_KEY && AUTH_URL && firebase.auth) authP=dcFirebaseLogin(app.auth(), AUTH_URL, true);
+    return app.database();
+  }
   catch(e){ console.warn(e); return null; }
 }
+/* Discord → Firebase 身分：把 Discord 登入交給 auth-worker 驗證，換成 uid＝dc_<Discord ID> 的 Firebase 登入 */
+async function dcFirebaseLogin(au, url, anon){
+  const cur=await new Promise(res=>{ const off=au.onAuthStateChanged(u=>{ off(); res(u); }); });
+  const dc=(()=>{ try{ return JSON.parse(ls("bm-dc")||"null"); }catch{ return null; } })();
+  if (!dc || !dc.id){ // 沒有 Discord：用「這台裝置」當身分（匿名登入，存在這個瀏覽器裡）
+    if (cur && cur.isAnonymous) return cur.uid;
+    if (cur) await au.signOut().catch(()=>{});
+    if (!anon) return null;
+    try{ return (await au.signInAnonymously()).user.uid; }catch(e){ console.warn("裝置身分登入失敗",e); toast("裝置身分登入失敗：請 GM 確認 Firebase 已啟用「匿名」登入"); return null; } }
+  if (cur && cur.uid==="dc_"+dc.id) return cur.uid;
+  const at=(()=>{ try{ const o=JSON.parse(ls("bm-dc-at")||"null"); return o&&o.exp>Date.now()+60000?o.t:null; }catch{ return null; } })();
+  if (!at){ toast("請重新用 Discord 登入一次，才能確認身分"); return null; }
+  try{
+    const r=await fetch(url,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({access_token:at})});
+    const j=await r.json().catch(()=>({})); if (!r.ok||!j.token) throw new Error(j.error||("HTTP "+r.status));
+    const c=await au.signInWithCustomToken(j.token); return c.user.uid;
+  }catch(e){ console.warn("身分驗證失敗",e); toast("身分驗證失敗：請稍後再試，或重新用 Discord 登入"); return null; }
+}
+/* 房間成員：認領或被分配到棋子的人，登記在 members/<uid>＝棋子 id，資料庫規則據此放行戰鬥寫入 */
+let memberKey="";
+async function memberSync(){
+  if (!SECURE() || !S.online || !S.room || legacyRoom()) return; const uid=await authP; if (!uid || uid!==S.me) return;
+  const mine=Object.entries(S.tokens||{}).find(([,t])=>t.ownerId===uid), k=mine?mine[0]:"";
+  if (k===memberKey) return; memberKey=k;
+  fb.ref(`rooms/${S.room}/members/${uid}`).set(k||null).catch(()=>{});
+}
+/* 角色庫：有設定主站（SECURE_SITE）就一律存在主資料庫，跨 GM 都讀得到；需要 Discord 登入 */
+let libDb=null, libAuthP=Promise.resolve(null);
+function libInit(){
+  if (libDb || typeof firebase==="undefined") return libDb;
+  const H=SECURE_SITE; if (!(H.db && H.apiKey && H.worker && firebase.auth)) return null;
+  if (fb && DB_URL===H.db){ libDb=fb; libAuthP=authP; return libDb; }
+  try{ const pid=new URL(H.db).hostname.split(".")[0].replace(/-default-rtdb$/,"");
+    const app=firebase.apps.find(a=>a.name==="home") || firebase.initializeApp({databaseURL:H.db, apiKey:H.apiKey, projectId:pid, authDomain:pid+".firebaseapp.com"},"home");
+    libAuthP=dcFirebaseLogin(app.auth(), H.worker, false); libDb=app.database(); }catch(e){ console.warn(e); libDb=null; }
+  return libDb; }
+const dcId=()=>{ try{ const u=JSON.parse(ls("bm-dc")||"null"); return u&&u.id?"dc_"+u.id:""; }catch{ return ""; } };
+const legacyRoom = () => !!(S.meta && S.meta.gmHash);   // 還沒升級的舊房間：維持原本的開放方式
+/* GM 驗證：密碼雜湊存在玩家讀不到的 secrets/，由資料庫規則比對 */
+async function gmAuto(room){ if (!SECURE()) return false; const uid=await authP; if (!uid) return false;
+  try{ const v=(await fb.ref(`gms/${room}/${uid}`).once("value")).val(); return v ? await gmClaim(room,v) : false; }catch{ return false; } }
+async function gmClaim(room,h){ const uid=await authP; if (!uid) return false; try{ await fb.ref(`gms/${room}/${uid}`).set(h); return true; }catch(e){ return false; } }
+async function gmVerify(room,h){
+  if (!SECURE()) return !!(S.meta && h===S.meta.gmHash);
+  if (S.meta && S.meta.gmHash){ // 舊房間：先比對公開的雜湊，再搬到 secrets/ 並刪掉公開的
+    if (h!==S.meta.gmHash) return false;
+    const uid=await authP; if (!uid) return true;   // 身分驗證失敗：舊房間照舊放行
+    try{ await fb.ref(`secrets/${room}`).set(h); }catch{ return true; }   // 資料庫規則還沒換：先不升級
+    if (!await gmClaim(room,h)) return true;
+    try{ await fb.ref(`rooms/${room}/meta/gmHash`).remove(); S.meta={...S.meta}; delete S.meta.gmHash; }catch{}
+    return true; }
+  return gmClaim(room,h); }
 const local = (() => {
   let tree={}; try { tree=JSON.parse(ls("bm-local")||"{}"); } catch {}
   const subs=new Set();
@@ -472,7 +541,9 @@ const DC = (() => {
     location.href = `https://discord.com/oauth2/authorize?client_id=${encodeURIComponent(DISCORD_CLIENT_ID)}&response_type=token&redirect_uri=${encodeURIComponent(redir)}&scope=identify`;
   }
   function logout(){
-    lsSet("bm-dc", null);
+    lsSet("bm-dc", null); lsSet("bm-dc-at", null);
+    try{ if (typeof firebase!=="undefined" && firebase.auth) for (const a of firebase.apps) a.auth().signOut(); }catch{}
+    if (S.online && API_KEY && AUTH_URL){ setTimeout(()=>location.reload(),300); return; }
     S.me = ls("bm-dev") || (()=>{ const v="d"+uid(); lsSet("bm-dev",v); return v; })();
     syncBtn();
     if (S.online){ if ($("#home").classList.contains("open")) renderHome(); else openGate(); }
@@ -483,6 +554,7 @@ const DC = (() => {
     if (!location.hash || location.hash.indexOf("access_token=")<0) return;
     const hp = new URLSearchParams(location.hash.slice(1));
     const tok = hp.get("access_token");
+    if (tok) lsSet("bm-dc-at", JSON.stringify({t:tok, exp:Date.now()+Math.min(7*864e5,(+hp.get("expires_in")||3600)*1000)}));
     const ret = ls("bm-dc-ret") || ""; lsSet("bm-dc-ret", null);
     history.replaceState(null, "", location.pathname + ret);
     if (ret){
@@ -1745,7 +1817,7 @@ body.addEventListener("click", async e => {
   if (a==="leave") goHome();
   if (a==="delRoom" && S.online && S.isGM){
     if (!await confirmBox("刪除房間",`房間 ${S.room} 的地圖、棋子、存檔、音樂都會永久刪除，無法復原。在線的玩家會被送回首頁。`,"永久刪除")) return;
-    try{ S.deleting=true; await fb.ref(`rooms/${S.room}`).remove(); dropRecent(S.room); lsSet("bm-gm-"+S.room,null); goHome(); }
+    try{ S.deleting=true; await fb.ref(`rooms/${S.room}`).remove(); if (SECURE()){ try{ await fb.ref(`secrets/${S.room}`).remove(); }catch{} } dropRecent(S.room); lsSet("bm-gm-"+S.room,null); goHome(); }
     catch(err){ S.deleting=false; onWriteError(err); }
   }
   if (a==="save") saveSnapshot();
@@ -3029,6 +3101,7 @@ async function askName(force){
 }
 async function claim(id){
   const t=S.tokens[id]; if(!t||t.ownerId){ toast("這個棋子已經有人了"); return; }
+  if (SECURE() && !S.isGM && !legacyRoom() && !await authP){ toast("身分驗證失敗，請重新整理再試"); return; }
   if (!S.isGM) await askName(false);
   const r=await dialog({title:`認領「${t.name}」`, text:"設定 4 位數取回碼：之後換手機或換瀏覽器時，用它把棋子拿回來。可以留空，但換裝置就得請 GM 轉交。", fields:[{id:"pin",label:"取回碼（可留空）",type:"text",inputmode:"numeric",max:8,placeholder:"例如 2580"}], ok:"認領"});
   if (!r) return;
@@ -3047,6 +3120,7 @@ function releaseToken(id, quiet){
 }
 async function reclaim(id){
   const t=S.tokens[id]; if (!t) return;
+  if (SECURE() && !legacyRoom()){ toast("這個房間用帳號認角色：用 Discord 登入的人換裝置會自動認得；沒登入的人換裝置請 GM 轉交"); return; }
   await askName(false);
   const r=await dialog({title:`取回「${t.name}」`, text:"輸入當初認領時設定的取回碼。", fields:[{id:"pin",label:"取回碼",inputmode:"numeric",max:8}], ok:"取回"});
   if (!r || !r.pin) return;
@@ -4703,13 +4777,15 @@ function bandStripHtml(kind,mode){
 })();
 
 /* ============ 棋子管理：角色庫、匯出匯入、跨房間沿用 ============ */
-const LIBR=()=>S.online?`users/${S.me}/lib`:"lib";
-const isLib=()=>R===LIBR();
-const rdOnce=p=>ref(p).once("value").then(s=>s.val());
+// 角色庫位置：主站有設定且已用 Discord 登入 → 主資料庫 users/dc_xxx/lib；沒有主站設定 → 目前資料庫；沒登入 → 這台裝置
+function LIBR(){ if (S.room==="LIB") return R; const id=dcId(); if (!id || !S.online) return "lib"; if (libInit()) return `users/${id}/lib`; return `users/${S.me}/lib`; }
+const isLib=()=>S.room==="LIB";
+function refAny(p){ if (S.online && (p==="lib"||p.startsWith("lib/"))) return local.ref(p); if (p.startsWith("users/") && S.room!=="LIB" && libInit()) return libDb.ref(p); return ref(p); }
+const rdOnce=async p=>{ if (p.startsWith("users/") && S.room!=="LIB" && libInit()) await libAuthP; return refAny(p).once("value").then(s=>s.val()); };
 const isPCtok=t=>!!(t&&(t.claimable||t.ownerId));
 function tokPack(t){ const o=JSON.parse(JSON.stringify(t||{})); delete o.x; delete o.y; return o; }
 async function imgsFor(root,toks){ const out={}; for (const t of toks){ if (t&&t.img&&!out[t.img]){ try{ const v=await rdOnce(`${root}/images/${t.img}`); if (v&&v.data) out[t.img]=v.data; }catch{} } } return out; }
-async function imgsPut(root,imgs){ for (const [id,data] of Object.entries(imgs||{})) if (typeof data==="string" && /^data:image\//.test(data)) await w(ref(`${root}/images/${id}`).set({data,at:Date.now(),kind:"token"})); }
+async function imgsPut(root,imgs){ for (const [id,data] of Object.entries(imgs||{})) if (typeof data==="string" && /^data:image\//.test(data)) await w(refAny(`${root}/images/${id}`).set({data,at:Date.now(),kind:"token"})); }
 function mgSpot(i){ const c=Math.max(2,(S.cfg.cols||12)-1); return {x:1+(i*2)%c, y:2+Math.floor((i*2)/c)*2}; }
 function mgClean(t){ if (!t||typeof t!=="object") return null; const o=JSON.parse(JSON.stringify(t)); o.name=String(o.name||"未命名").slice(0,40); if (!FOOT[o.size]) o.size="medium"; return o; }
 async function mgImport(list,imgs,opt={}){
@@ -4729,10 +4805,10 @@ function pickJson(){ return new Promise(res=>{ const i=document.createElement("i
   i.click(); }); }
 async function mgLibLoad(){ S.mg={...(S.mg||{}),lib:null,libErr:""}; renderPanel();
   try{ const v=await rdOnce(`${LIBR()}/tokens`); S.mg.lib=Object.entries(v||{}).filter(([,t])=>t).sort((a,b)=>nz(a[1].at)-nz(b[1].at)); }
-  catch(e){ S.mg.lib=[]; S.mg.libErr="讀不到角色庫（資料庫規則可能沒有開放 users 路徑）"; } renderPanel(); }
+  catch(e){ S.mg.lib=[]; S.mg.libErr=dcId()?"讀不到角色庫（身分驗證失敗或資料庫規則沒有開放）":"讀不到角色庫"; } renderPanel(); }
 async function mgSaveToLib(tid){ const t=S.tokens[tid]; if (!t||!canControl(t)) return;
   const lid=t.libId||uid(), root=LIBR(), imgs=await imgsFor(R,[t]); await imgsPut(root,imgs);
-  await w(ref(`${root}/tokens/${lid}`).set({...tokPack(t), x:1+Math.floor(Math.random()*6)*2, y:1, libId:lid, ownerId:S.me, ownerName:S.myName||null, claimable:false, hidden:false, at:Date.now()}));
+  await w(refAny(`${root}/tokens/${lid}`).set({...tokPack(t), x:1+Math.floor(Math.random()*6)*2, y:1, libId:lid, ownerId:S.me, ownerName:S.myName||null, claimable:false, hidden:false, at:Date.now()}));
   if (t.libId!==lid) patchToken(tid,{libId:lid}); toast(`「${t.name}」已存到我的角色庫`); if (S.mg&&S.mg.lib) mgLibLoad(); }
 async function mgLoadFromLib(lid,tid){ const src=(S.mg&&S.mg.lib||[]).find(([id])=>id===lid); if (!src) return; const L=src[1], root=LIBR();
   const imgs=await imgsFor(root,[L]); await imgsPut(R,imgs);
@@ -4798,10 +4874,12 @@ async function mgClick(a,id,v){
   if (a==="fxMgRoomLoad"){ await mgRoomLoad(); return true; }
   if (a==="fxMgRoomImport"){ await mgRoomImport(); return true; }
   return false; }
-function startLib(){
+async function startLib(){
   $("#home").classList.remove("open");
-  const online=!!(fb && DC.get()); if (!online) fb=null;
-  S.online=online; S.isGM=true; S.room="LIB"; R=online?`users/${S.me}/lib`:"lib";
+  const id=dcId(), home=id?libInit():null;
+  if (home){ fb=home; S.me=id; } const online=!!(fb && id); if (!online) fb=null;
+  S.online=online; S.isGM=true; S.room="LIB"; R=online?`users/${id}/lib`:"lib";
+  if (home){ status("驗證身分中…"); await libAuthP; status(null); }
   subscribeRoom(); setRole(); renderAll(); renderMusic();
   setTimeout(()=>{ if (S.cfg.title==="戰術地圖"||!S.cfg.title) patchCfg(Object.keys(S.tokens).length?{title:"我的角色庫"}:{title:"我的角色庫",cols:12,rows:12}); applyTitle(); S.fx.sub="mg"; openSheet("fight"); },500);
 }
@@ -4830,7 +4908,7 @@ function fbGuideHtml(){ return `<details style="margin-top:8px"><summary style="
   </ol>
   <textarea readonly rows="9" style="width:100%;font:12px/1.4 monospace;resize:vertical" id="fbRules">${esc(FB_RULES)}</textarea>
   <div class="row" style="justify-content:flex-end"><button type="button" class="btn sm" data-h="copyrules">複製規則</button></div>
-  <p class="hint">這份規則：別人沒辦法列出你所有的房間，只有知道房間代碼的人能進房；角色庫依帳號分開存放。免費方案就夠用。<br>注意：規則只能擋「不知道代碼的人」。拿到邀請連結的人仍能讀寫那個房間，GM 密碼也只擋得住一般玩家，請只把連結給團員。</p></details>`; }
+  <p class="hint">這份規則：別人沒辦法列出你所有的房間，只有知道房間代碼的人能進房；角色庫依帳號分開存放。免費方案就夠用。<br>注意：這份基本規則只擋「不知道代碼的人」。要做到「沒認領只能看、只能動自己的棋子、GM 操作只有 GM 能做」，請照專案裡 auth-worker/README 架設權限保護。</p></details>`; }
 
 /* ============ 存檔 ============ */
 async function saveSnapshot(){
@@ -4861,7 +4939,7 @@ function setRole(){
   $("#btnRole").hidden=!S.online; $("#btnInvite").hidden=!S.online;
 }
 function renderAll(){ renderTools(); renderPanel(); updateHud(); draw(); }
-function roomUrl(code){ const u=new URL(location.href); u.search=""; u.hash=""; if (code) u.searchParams.set("room",code); if (!FIREBASE_DB_URL && DB_URL) u.searchParams.set("db",DB_URL); return u.toString(); }
+function roomUrl(code){ const u=new URL(location.href); u.search=""; u.hash=""; if (code) u.searchParams.set("room",code); if (!FIREBASE_DB_URL && DB_URL) u.searchParams.set("db",DB_URL); if (!SITE_SEC() && API_KEY && AUTH_URL){ u.searchParams.set("k",API_KEY); u.searchParams.set("a",AUTH_URL); } return u.toString(); }
 function goHome(){ location.href=roomUrl(""); }
 function dropRecent(code){
   let r=[]; try{ r=JSON.parse(ls("bm-recent")||"[]"); }catch{} lsSet("bm-recent",JSON.stringify(r.filter(x=>x.code!==code)));
@@ -4897,7 +4975,7 @@ function openGate(err){
     return;
   }
   const remembered = ls("bm-gm-"+S.room);
-  const gmOk = remembered && S.meta && remembered===S.meta.gmHash;
+  const gmOk = SECURE() ? !!remembered : (remembered && S.meta && remembered===S.meta.gmHash);
   g.innerHTML=`<div class="gate-card"><h2>${esc(S.cfg.title||"戰術地圖")}</h2><p class="hint">房間代碼 <span class="code">${esc(S.room)}</span></p>
   ${DC.barHtml()}
   <label class="fld"><span>你的名字</span><input type="text" id="gName" value="${esc(S.myName||dc.name)}" maxlength="16" placeholder="例如：小明"></label>
@@ -4912,16 +4990,19 @@ function openGate(err){
     const nm=$("#gName").value.trim().slice(0,16);
     if (b.dataset.role==="home") return goHome();
     if (b.dataset.role==="player"){
+      if (SECURE() && !legacyRoom() && !await authP){ $("#gErr").textContent="身分驗證失敗，目前只能旁觀；可以重新整理或重新用 Discord 登入。"; if (!b.dataset.warned){ b.dataset.warned="1"; return; } }
       if (!nm){ $("#gErr").textContent="請先輸入名字"; $("#gName").focus(); return; }
       setName(nm); enterAs(false); return;
     }
     if (b.dataset.role==="gm"){
-      if (gmOk){ setName(nm||S.myName||"GM"); enterAs(true); return; }
+      if (SECURE() && !legacyRoom() && !await authP){ $("#gErr").textContent="身分驗證失敗，請重新整理再試"; return; }
+      if (SECURE() && await gmAuto(S.room)){ setName(nm||S.myName||"GM"); enterAs(true); return; }
+      if (gmOk){ if (!SECURE() || await gmVerify(S.room,remembered)){ setName(nm||S.myName||"GM"); enterAs(true); return; } lsSet("bm-gm-"+S.room,null); $("#gErr").textContent="這台裝置記住的 GM 身分已失效，請重新輸入密碼"; }
       $("#gmPwBox").hidden=false; $("#gPw").focus(); return;
     }
     if (b.dataset.role==="gmpw"){
       const h=await hashStr(`${S.room}:gm:${$("#gPw").value}`);
-      if (!S.meta || h!==S.meta.gmHash){ $("#gErr").textContent="GM 密碼不對"; return; }
+      if (!await gmVerify(S.room,h)){ $("#gErr").textContent="GM 密碼不對"; return; }
       lsSet("bm-gm-"+S.room, h); setName(nm||S.myName||"GM"); enterAs(true);
     }
   };
@@ -4948,7 +5029,10 @@ function startSaves(){ if (savesOn) return; savesOn=true; listen(`${R}/saves`, v
 async function changeGmPw(){
   const r=await dialog({title:"更改 GM 密碼", fields:[{id:"p",label:"新密碼（至少 4 個字）",type:"password"}], ok:"更改"});
   if (!r) return; if ((r.p||"").length<4){ toast("密碼至少 4 個字"); return; }
-  const h=await hashStr(`${S.room}:gm:${r.p}`); await w(ref(`${R}/meta/gmHash`).set(h)); S.meta={...S.meta,gmHash:h}; lsSet("bm-gm-"+S.room,h); toast("GM 密碼已更改");
+  const h=await hashStr(`${S.room}:gm:${r.p}`);
+  if (SECURE() && !(S.meta&&S.meta.gmHash)){ try{ await fb.ref(`secrets/${S.room}`).set(h); await gmClaim(S.room,h); }catch(e){ toast("更改失敗：資料庫拒絕"); return; } }
+  else { await w(ref(`${R}/meta/gmHash`).set(h)); S.meta={...S.meta,gmHash:h}; }
+  lsSet("bm-gm-"+S.room,h); toast("GM 密碼已更改");
 }
 
 /* ============ 首頁 ============ */
@@ -4969,6 +5053,9 @@ function renderHome(msg){
         <summary style="cursor:pointer;font-size:13px;color:var(--ink-2);font-weight:700">我是 GM，要連接自己的 Firebase 資料庫</summary>
         <p class="hint" style="margin-top:8px">貼上你的 Firebase Realtime Database 網址（只需設定一次，邀請連結會自動帶給你的玩家）。</p>
         <label class="fld"><span>資料庫網址</span><input type="url" id="hDb" placeholder="https://xxxx-default-rtdb.firebasedatabase.app" value="${esc(DB_URL)}"></label>
+        <details><summary class="hint" style="cursor:pointer">進階：權限保護（需要架 auth-worker，選填）</summary>
+        <label class="fld"><span>網頁 API 金鑰</span><input type="text" id="hKey" placeholder="AIza…" value="${esc(SITE_SEC()?"":API_KEY)}" autocomplete="off" spellcheck="false"></label>
+        <label class="fld"><span>Worker 網址</span><input type="url" id="hAuth" placeholder="https://xxx.workers.dev" value="${esc(SITE_SEC()?"":AUTH_URL)}" autocomplete="off"></label></details>
         <div class="row" style="justify-content:space-between"><a class="btn" href="https://console.firebase.google.com/" target="_blank" rel="noopener noreferrer" style="text-decoration:none">前往 Firebase 官網 ↗</a><button class="btn primary" data-h="setdb">連線</button></div>${fbGuideHtml()}
       </details>`;
   } else if (!DC.get()){
@@ -5007,7 +5094,11 @@ function renderHome(msg){
   }
   h.onclick=async e=>{
     const b=e.target.closest("button[data-h]"); if(!b) return; const a=b.dataset.h;
-    if (a==="setdb"){ const v=$("#hDb").value.trim().replace(/\/+$/,""); if(!/^https:\/\/.+/.test(v)){ renderHome("網址要以 https:// 開頭"); return; } lsSet("bm-dburl",v); DB_URL=v; location.href=roomUrl((qs.get("room")||"").toUpperCase()); }
+    if (a==="setdb"){ const v=$("#hDb").value.trim().replace(/\/+$/,""); if(!/^https:\/\/.+/.test(v)){ renderHome("網址要以 https:// 開頭"); return; } lsSet("bm-dburl",v); DB_URL=v; { const kk=(($("#hKey")||{}).value||"").trim(), aa=(($("#hAuth")||{}).value||"").trim().replace(/\/+$/,"");
+      if (kk && !/^AIza[0-9A-Za-z_-]{20,}$/.test(kk)){ renderHome("API 金鑰格式不對，應該是 AIza 開頭"); return; }
+      if (aa && !/^https:\/\/[^\s]+$/.test(aa)){ renderHome("Worker 網址要以 https:// 開頭"); return; }
+      if (!!kk !== !!aa){ renderHome("權限保護要同時填 API 金鑰和 Worker 網址"); return; }
+      lsSet("bm-sec:"+v, kk?JSON.stringify({k:kk,a:aa}):null); } location.href=roomUrl((qs.get("room")||"").toUpperCase()); }
     if (a==="solo") startLocal();
     if (a==="lib"){ startLib(); return; }
     if (a==="copyrules"){ const ta=$("#fbRules"); (navigator.clipboard?navigator.clipboard.writeText(ta.value):Promise.reject()).then(()=>toast("規則已複製"),()=>{ ta.select(); toast("請按 Ctrl+C 複製"); }); return; }
@@ -5020,7 +5111,10 @@ function renderHome(msg){
         let code=roomCode(); for (let i=0;i<4;i++){ const ex=await fb.ref(`rooms/${code}/meta`).once("value"); if(!ex.exists()) break; code=roomCode(); }
         const gmHash=await hashStr(`${code}:gm:${pw}`);
         const pr=MAP_PRESETS.find(x=>x.id===$("#hMap").value)||MAP_PRESETS[0], {cfg:pc,image}=await presetCfgAsync(pr,(Math.random()*1e9)|0);
-        const room={meta:{title,gmHash,created:Date.now()}, cfg:{...DEFAULT_CFG,...pc,title}, tokens:defaultPCs(1), rver:($("#hVer")||{}).value==="2.35"?"2.35":"3.26"};
+        const sec=SECURE();
+        let sec2=false;
+        if (sec){ const uid=await authP; if (uid){ try{ await fb.ref(`secrets/${code}`).set(gmHash); await fb.ref(`gms/${code}/${uid}`).set(gmHash); sec2=true; }catch(e){ console.warn("資料庫規則還沒換，先用舊方式開房",e); } } }
+        const room={meta:sec2?{title,created:Date.now()}:{title,gmHash,created:Date.now()}, cfg:{...DEFAULT_CFG,...pc,title}, tokens:defaultPCs(1), rver:($("#hVer")||{}).value==="2.35"?"2.35":"3.26"};
         if (image) room.images={[image.id]:{data:image.data, at:Date.now()}};
         if (pc.walls){ const ids=Object.keys(room.tokens), fl=[]; for (let i=0;i<pc.walls.length && fl.length<ids.length;i++) if (pc.walls[i]==="0"){ const x=i%pc.cols, y=Math.floor(i/pc.cols); if (!fl.some(([a,b])=>Math.abs(a-x)<2&&Math.abs(b-y)<1)) fl.push([x,y]); }
           ids.forEach((id,i)=>{ if (fl[i]){ room.tokens[id].x=fl[i][0]; room.tokens[id].y=fl[i][1]; } }); }
@@ -5049,7 +5143,7 @@ function subscribeRoom(){
   });
   listen(`${R}/tokens`, v=>{
     S.tokens=v||{}; if (S.sel && !S.tokens[S.sel]) S.sel=null;
-    S.tokensReady=true; if (S.isGM) pruneCombat();
+    S.tokensReady=true; if (S.isGM) pruneCombat(); memberSync();
     const gmEl=$("#gMine"); if (gmEl) gmEl.textContent=gateMineText();
     visCache.key=null; renderPanel(); updateHud(); draw();
     if (f2){ f2=false; done(); }
@@ -5105,6 +5199,7 @@ async function boot(){
   status(null);
   if (!meta){ dropRecent(code); renderHome(`找不到房間 ${code}，可能已被刪除`); return; }
   S.meta=meta; S.cfg.title=meta.title||S.cfg.title; applyTitle(); addRecent(code, meta.title);
+  if (SECURE() && !meta.gmHash){ const u=await authP; if (u && !u.startsWith("dc_")) S.me=u; }
   listen(`${R}/meta`, v=>{ if (v) { S.meta=v; return; } if (S.deleting) return; dropRecent(code); stopMusic(); $("#gate").classList.remove("open"); renderHome(`房間 ${code} 已被 GM 刪除`); });
   subscribeRoom();
   openGate();

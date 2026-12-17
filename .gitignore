@@ -1,0 +1,3 @@
+# Firebase 服務帳號金鑰：絕對不要上傳
+*firebase-adminsdk*.json
+service-account*.json
