@@ -3365,7 +3365,7 @@ function defOf(t, o={}){
   if (!V3()) add("閃避",legD,"傳奇敏捷"); add("閃避",c.dodgeB,"閃避修正"); if (cb.full) add("閃避",base,"全力防禦");
   if (!ff && base>0 && o.called) add("閃避",o.called,"部位攻擊");
   if (!V3()) add("洞察",legP,"傳奇感知",true); add("洞察",c.insB,"洞察修正");
-  if (cb.parry){ const ps=c.parryS; add("格擋",(ps?sV(c,ps):cb.parry==="brawl"?sV(c,"brawl"):sV(c,"melee"))+nz(c.parryB),ps?`${skName(ps,c)}格擋`:cb.parry==="brawl"?"肉搏格擋":"白刃格擋"); add("盾牌",c.shield,"格擋武器"); }
+  if (cb.parry){ const ps=cb.parry==="s2"&&c.parryS2?c.parryS2:(c.parryS||c.parryS2); add("格擋",(ps?sV(c,ps):cb.parry==="brawl"?sV(c,"brawl"):sV(c,"melee"))+nz(c.parryB),ps?`${skName(ps,c)}格擋`:cb.parry==="brawl"?"肉搏格擋":"白刃格擋"); add("盾牌",c.shield,"格擋武器"); }
   add("盔甲",c.armor,"盔甲"); if (!IM.natZero) add("天生",c.nat,"天生"); add("偏斜",c.defl,"偏斜"); add("無名",c.defO,"其他防禦");
   add("掩蔽",o.cover,"掩蔽"); if (o.wp) add("完美",3+(V3()?2*legN(aV(c,"pre")):0),"意志力"); if (o.mental) add("完美",d.wp,"意志值（精神攻擊）");
   add("傷勢",-woundPen(t),"傷勢");
@@ -4147,13 +4147,19 @@ function fxStatusCard(t,who){
   h+=`<p class="hint" style="margin:2px 0 0">整輪＝移動＋標準；整回合＝迅捷＋移動＋標準。標準可降為移動、移動可降為迅捷。反射動作會用掉下一輪的迅捷動作。</p></div>`;
   return h;
 }
+function parryChips(c,cb){
+  const L=[["s1",c.parryS],["s2",c.parryS2]].filter(([,k])=>k);
+  if (!L.length) return fxChip("fxParry",`肉搏格擋`,cb.parry==="brawl","","brawl")+fxChip("fxParry",`白刃格擋`,cb.parry==="melee","","melee");
+  const cur=cb.parry==="s2"&&c.parryS2?"s2":cb.parry?(c.parryS?"s1":"s2"):"";
+  return L.map(([v,k])=>fxChip("fxParry",`${esc(skName(k,c))}格擋`,cur===v,"",v)).join("");
+}
 function fxActHtml(t,who){
   const c=ecs(t), d=derive(c), cb=cbOf(t), f=S.fx.f;
   let h=fxStatusCard(t,who)+fxCtrActHtml(t);
   const def=defOf(t,{});
   h+=`<h3>防禦</h3><div class="fx-card"><div class="row" style="margin:0"><span class="fx-big num">${def.total}</span><span class="meta">防禦${def.bs?`＋${def.bs} 防禦附加成功`:""}</span><span class="meta" style="margin-left:auto">本輪受擊 ${hitsNow(t)} 次</span>${hitsNow(t)?`<button class="btn sm" data-act="fxHitsReset">歸零</button>`:""}</div>
     <p class="hint">${esc(defTxt(def))}${def.notes.length?"；"+esc(def.notes.join("、")):""}</p>
-    <div class="row fx-tight">${fxChip("fxFull",`全力防禦（標準）`,cb.full)}${fxChip("fxParry",`肉搏格擋`,cb.parry==="brawl","","brawl")}${fxChip("fxParry",`白刃格擋`,cb.parry==="melee","","melee")}${fxChip("fxFF","措手不及",cb.ff)}</div>
+    <div class="row fx-tight">${fxChip("fxFull",`全力防禦（標準）`,cb.full)}${parryChips(c,cb)}${fxChip("fxFF","措手不及",cb.ff)}</div>
     <p class="hint">格擋是移動動作，持續到你下輪開始；全力防禦維持到你做出其他標準動作。被攻擊時每次都會依序扣格擋→閃避→基礎防禦。</p></div>`;
   h+=fxCondHtml(t);
   h+=fxBuffActHtml(t,who);
@@ -4187,8 +4193,8 @@ function fxSheetHtml(t,who){
     <span>基礎防禦 <b>${d.base}</b></span><span>閃避 <b>${d.dodge}</b></span><span>洞察 <b>${d.insight}</b></span><span>防禦附加 <b>${d.legBS+nz(c.dbsB)}</b></span>
     <span>${V3()?"意志豁免":"意志檢定"} <b>${d.will}</b></span><span>反射豁免 <b>${d.refl}</b></span><span>強韌豁免 <b>${d.fort}</b></span><span>敏感範圍 <b>${d.sense}</b> 米</span></div>`;
   h+=fxCtrSheetHtml(c)+fxTraitHtml(c,t);
-  h+=`<h3>防禦裝備</h3><div class="fx-grid">${fxN("盔甲防禦","cs:armor",c.armor)}${fxN("天生防禦","cs:nat",c.nat)}${fxN("偏斜防禦","cs:defl",c.defl)}${fxN("其他防禦","cs:defO",c.defO)}${fxN("格擋武器體積","cs:shield",c.shield)}${fxN("格擋加值","cs:parryB",c.parryB)}${fxSel("格擋用技能","cs:parryS",[["","依格擋方式（肉搏／白刃）"],...skList(c).map(x=>[x[0],x[1]]),...ATTR2()],c.parryS||"")}${fxN("其他防禦附加","cs:dbsB",c.dbsB)}</div>
-    <p class="hint">「格擋武器體積」只填有【格擋】特性的武器或盾，格擋時才加上。</p>`;
+  h+=`<h3>防禦裝備</h3><div class="fx-grid">${fxN("盔甲防禦","cs:armor",c.armor)}${fxN("天生防禦","cs:nat",c.nat)}${fxN("偏斜防禦","cs:defl",c.defl)}${fxN("其他防禦","cs:defO",c.defO)}${fxN("格擋武器體積","cs:shield",c.shield)}${fxN("格擋加值","cs:parryB",c.parryB)}${fxSel("格擋用技能","cs:parryS",[["","依格擋方式（肉搏／白刃）"],...skList(c).map(x=>[x[0],x[1]]),...ATTR2()],c.parryS||"")}${fxSel("第二格擋技能","cs:parryS2",[["","（不用）"],...skList(c).map(x=>[x[0],x[1]]),...ATTR2()],c.parryS2||"")}${fxN("其他防禦附加","cs:dbsB",c.dbsB)}</div>
+    <p class="hint">「格擋武器體積」只填有【格擋】特性的武器或盾，格擋時才加上。設了格擋用技能，戰鬥面板的格擋按鈕會改成「技能名＋格擋」；再設第二格擋技能就會有兩顆可選。</p>`;
   h+=`<h3>減傷（依結算順序）</h3><div class="fx-grid">${fxN("傷害忽略","cs:ign",c.ign)}${fxN("硬度","cs:hard",c.hard)}${fxN("物理吸收","cs:absP",c.absP)}${fxN("全傷害吸收","cs:absA",c.absA)}${fxN("傷害減免 DR","cs:dr",c.dr)}${fxN("能量抗力","cs:er",c.er)}${fxN("傷害抵消","cs:neg",c.neg)}${fxN("能量易傷 +X","cs:vulX",c.vulX)}</div>
     <div class="row fx-tight">${fxChk("【防彈】","cs:bp",c.bp)}${fxChk("能量易傷（×2）","cs:vul",c.vul)}</div>`;
   h+=`<h3>其他修正與資源</h3><div class="fx-grid">${fxN("生命 +","cs:hpB",c.hpB)}${fxN("意志值 +","cs:wpB",c.wpB)}${fxN("先攻 +","cs:initB",c.initB)}${fxN("速度 +","cs:spdB",c.spdB)}${fxN("基礎防禦 +","cs:baseB",c.baseB)}${fxN("閃避 +","cs:dodgeB",c.dodgeB)}${fxN("洞察 +","cs:insB",c.insB)}${fxN("反射豁免 +","cs:reflB",c.reflB)}${fxN("強韌豁免 +","cs:fortB",c.fortB)}
@@ -4431,7 +4437,7 @@ async function fxClick(a, id, b){
   if (a==="fxAwake"){ if (wpCur(t)<1){ toast("意志力不足"); return; } patchCb(who,{wp:wpCur(t)-1,awake:true}); fxLog(`${t.name} 花 1 意志力保持清醒 1 輪`,null,who); return; }
   if (a==="fxAct"){ const act={...(cb.act||{})}; act[v]=!act[v]; patchCb(who,{act}); renderPanel(); return; }
   if (a==="fxFull"){ patchCb(who,{full:cb.full?null:true}); renderPanel(); return; }
-  if (a==="fxParry"){ const on=cb.parry===v; patchCb(who,{parry:on?null:v, ...(on?{}:{act:{...(cb.act||{}),mv:true}})}); renderPanel(); return; }
+  if (a==="fxParry"){ const on=cb.parry===v||(v==="s1"&&(cb.parry==="brawl"||cb.parry==="melee")); patchCb(who,{parry:on?null:v, ...(on?{}:{act:{...(cb.act||{}),mv:true}})}); renderPanel(); return; }
   if (a==="fxFF"){ patchCb(who,{ff:cb.ff?null:true}); renderPanel(); return; }
   if (a==="fxHitsReset"){ patchCb(who,{hits:null,hr:null}); renderPanel(); return; }
   if (a==="fxAim"){ patchCb(who,{aim:Math.min(5,nz(cb.aim)+1)}); S.fx.f={...S.fx.f,aim:Math.min(5,nz(cb.aim)+1)}; renderPanel(); return; }
@@ -4523,7 +4529,7 @@ function openCharProfile(initId){
       <div class="row"><input type="text" id="cpSkN" maxlength="12" placeholder="自訂技能名稱" style="flex:1;min-width:100px"><select id="cpSkCat">${Object.entries(CAT_N).map(([v,n])=>`<option value="${v}">${n}</option>`).join("")}</select><button class="btn" data-cp="skAdd">新增技能</button></div>`;
     } else {
       const wl=c.w||{}, wids=Object.keys(wl).sort((p,q)=>nz(wl[p].at)-nz(wl[q].at));
-      body=`<h3>防禦裝備與資源</h3><div class="fx-grid">${fxN("盔甲防禦","armor",c.armor)}${fxN("天生防禦","nat",c.nat)}${fxN("偏斜防禦","defl",c.defl)}${fxN("格擋武器體積","shield",c.shield)}${fxSel("格擋用技能","parryS",[["","依格擋方式（肉搏／白刃）"],...skList(c).map(x=>[x[0],x[1]]),...ATTR2()],c.parryS||"")}${fxN("生命 +","hpB",c.hpB)}${fxN("意志 +","wpB",c.wpB)}
+      body=`<h3>防禦裝備與資源</h3><div class="fx-grid">${fxN("盔甲防禦","armor",c.armor)}${fxN("天生防禦","nat",c.nat)}${fxN("偏斜防禦","defl",c.defl)}${fxN("格擋武器體積","shield",c.shield)}${fxSel("格擋用技能","parryS",[["","依格擋方式（肉搏／白刃）"],...skList(c).map(x=>[x[0],x[1]]),...ATTR2()],c.parryS||"")}${fxSel("第二格擋技能","parryS2",[["","（不用）"],...skList(c).map(x=>[x[0],x[1]]),...ATTR2()],c.parryS2||"")}${fxN("生命 +","hpB",c.hpB)}${fxN("意志 +","wpB",c.wpB)}
         <label><span>能量池名稱</span><input type="text" data-fx="enName" value="${esc(c.enName||"")}" maxlength="10" placeholder="能量池"></label>${fxN("能量上限","enMax",c.enMax)}${fxN("傷害減免 DR","dr",c.dr)}</div>
       <h3>武器與攻擊方式</h3>`;
       for (const wid of wids){ const w=wl[wid], k=WK[w.k]||WK.melee;
