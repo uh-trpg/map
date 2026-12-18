@@ -244,7 +244,7 @@ input[type=color]{width:40px;height:34px;padding:0;border:1px solid var(--line);
 #moreMenu .hbtn:hover{background:var(--chip);box-shadow:none}
 #moreMenu .hbtn[aria-pressed="true"]{background:var(--brass);color:var(--brass-ink)}
 #tools{justify-content:center;gap:6px;padding:7px 10px}
-@media (max-width:520px){#tools{justify-content:space-around;gap:2px;padding:6px 4px} .tool{min-width:48px;padding:5px 4px;font-size:11px}}
+@media (max-width:520px){#tools{justify-content:space-around;gap:2px;padding:6px 4px} .tool{min-width:42px;padding:5px 2px;font-size:11px}}
 #toolPop{position:absolute;left:50%;transform:translateX(-50%);bottom:calc(68px + env(safe-area-inset-bottom,0px));background:var(--panel);backdrop-filter:var(--glass);-webkit-backdrop-filter:var(--glass);border:1px solid rgba(216,173,66,.4);border-radius:14px;box-shadow:var(--shadow);padding:8px;display:none;gap:4px;flex-wrap:wrap;justify-content:center;max-width:calc(100% - 20px);z-index:12}
 #toolPop.open{display:flex;animation:sheetIn .14s ease-out}
 #toolPop .tool{min-width:58px}
@@ -1504,6 +1504,7 @@ $("#zoom").addEventListener("click", e=>{ const b=e.target.closest("button"); if
 
 /* ============ 工具列 ============ */
 const ICONS = {
+  card:'<rect x="3.5" y="4.5" width="17" height="15" rx="2" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="8.5" cy="10" r="2.2" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M5.5 16c.6-1.8 1.7-2.6 3-2.6s2.4.8 3 2.6M14 9h4M14 12.5h4M14 16h3" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>',
   arrow:'<path d="M4 18C8 8 13 6 19 6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/><path d="M14 2.5L20.5 6 15 10.5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>',
   shape:'<path d="M4 4h7v5h9v11H9v-6H4z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="M14 13h3M15.5 11.5v3" stroke="currentColor" stroke-width="1.6"/>',
   area:'<rect x="4" y="4" width="16" height="16" rx="1" fill="none" stroke="currentColor" stroke-width="2" stroke-dasharray="3 2"/><path d="M9 12h6M12 9v6" stroke="currentColor" stroke-width="1.6"/>',
@@ -1545,6 +1546,7 @@ function renderTools(){
   if (S.isGM) h+=`<button class="tool gmonly" data-grp="layer" aria-pressed="${lActive||openToolGrp==="layer"}">${svg(lCur?lCur[0]:"walls")}<span>${lCur?lCur[1]:"圖層"} ▾</span></button>`;
   h+=`<button class="tool${S.isGM?" gmonly":""}" data-act="add">${svg("add")}<span>${S.isGM?"新增":"召喚"}</span></button>`;
   h+=`<button class="tool" data-act="clearTpl">${svg("clear")}<span>清除</span></button>`;
+  h+=`<button class="tool" data-act="openCard">${svg("card")}<span>角色卡</span></button>`;
   $("#tools").innerHTML=h;
   if (openToolGrp) renderToolPop();
 }
@@ -1563,6 +1565,10 @@ function onToolBtnClick(b){
   }
   const a=b.dataset.act;
   if (a==="add"){ closeToolPop(); addToken(); }
+  if (a==="openCard"){ closeToolPop();
+    if ($("#sheet").classList.contains("open") && S.tab==="fight" && S.fx.sub==="sheet"){ closeSheet(); return; }
+    if (S.sel && S.tokens[S.sel] && canControl(S.tokens[S.sel])) S.fx.who=S.sel;
+    S.fx.sub="sheet"; openSheet("fight"); renderTools(); return; }
   if (a==="clearTpl"){
     closeToolPop();
     const ids=Object.entries(S.templates).filter(([,t])=>canDeleteTpl(t)).map(([id])=>id);
