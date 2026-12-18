@@ -1207,7 +1207,7 @@ function drawToken(t,s,hitCells){
   if (t.cs){ const hp=hpOf(t), bw=Math.max(20,Math.round(r*1.75)), bx=Math.round(cx-bw/2), by=cy-r-(t.hidden?17:10);
     if (canSeeStats(t) && hp.max>0){ ctx.fillStyle="#0a0f0f"; ctx.fillRect(bx-1,by-1,bw+2,6); let x=bx;
       for (const [n,c2] of [[hp.ok,"#4fbf6a"],[hp.b,"#e6c35a"],[hp.l,"#e0702e"],[hp.a,"#c01f1f"]]){ if(!n) continue; const ww=bw*n/hp.max; ctx.fillStyle=c2; ctx.fillRect(x,by,ww,4); x+=ww; } }
-    const st=hpState(hp); if (st.k!=="ok"){ ctx.font='700 11px "Noto Sans TC",sans-serif'; const tx=st.k==="dead"?"死亡":st.k==="dying"?"瀕死":"昏迷", tw=Math.round(ctx.measureText(tx).width)+10; ctx.fillStyle=st.k==="dead"?"#4a0d0d":"#8c3214"; ctx.fillRect(Math.round(cx-tw/2),cy-8,tw,16); ctx.strokeStyle="#0b0f0f"; ctx.lineWidth=1; ctx.strokeRect(Math.round(cx-tw/2)+.5,cy-7.5,tw-1,15); ctx.fillStyle="#fff"; ctx.fillText(tx,cx,cy+.5); }
+    const st=hpState(hp); if (st.k!=="ok"){ ctx.font='700 11px "Noto Sans TC",sans-serif'; const tx=st.k==="dead"?(st.n==="摧毀"?"摧毀":"死亡"):st.k==="dying"?"瀕死":"昏迷", tw=Math.round(ctx.measureText(tx).width)+10; ctx.fillStyle=st.k==="dead"?"#4a0d0d":"#8c3214"; ctx.fillRect(Math.round(cx-tw/2),cy-8,tw,16); ctx.strokeStyle="#0b0f0f"; ctx.lineWidth=1; ctx.strokeRect(Math.round(cx-tw/2)+.5,cy-7.5,tw-1,15); ctx.fillStyle="#fff"; ctx.fillText(tx,cx,cy+.5); }
     const nc=Object.keys(cbOf(t).conds||{}).length; if (nc && s>=26){ const ux=Math.round(cx+r*.72), uy=Math.round(cy-r*.72); ctx.font='700 10px "Chakra Petch",sans-serif'; ctx.fillStyle="#7b4bc9"; ctx.fillRect(ux-6,uy-6,12,12); ctx.strokeStyle="#0b0f0f"; ctx.lineWidth=1; ctx.strokeRect(ux-6.5,uy-6.5,13,13); ctx.fillStyle="#fff"; ctx.fillText(String(nc),ux,uy+.5); } }
   ctx.globalAlpha=1;
 }
@@ -3263,7 +3263,9 @@ function effAdd(t,tg,base,ct){ // 「增加」疊加、「獲得」取高（含�
   const E=effOf(t,[tg],ct); let mx=nz(base), add=0; for (const e of E){ if (e.st) add+=e.v; else mx=Math.max(mx,e.v); } return mx+add; }
 const effMax=(t,tg,base)=>Math.max(nz(base),...effOf(t,[tg]).map(e=>e.v));
 function ecs(t){ const c=csOf(t); if (!t||!t.cs) return c; const E=effList(t).filter(e=>!e.ct), I=immOf(t); let o=E.length?ecsRaw(t,c,E):c;
-  if (I.hpX>1||I.hpW){ const d0=derive(o); o={...o, hpB:nz(o.hpB)+d0.hp*(I.hpX-1)+(I.hpW?d0.wp:0)}; } return {...o,_cv:cvOf(t)}; }
+  if (I.hpX>1||I.hpW){ const d0=derive(o); o={...o, hpB:nz(o.hpB)+d0.hp*(I.hpX-1)+(I.hpW?d0.wp:0)}; }
+  if (isVeh(t)){ const D=drvOf(t); if (D){ const dc=ecs(D); o={...o, sk:{...(dc.sk||{})}, skx:dc.skx||{}}; } }
+  return {...o,_cv:cvOf(t)}; }
 function ecsRaw(t,c,E){
   const attr={...(c.attr||{})}; for (const [k] of ATTRS){ const v=stackSum(E.filter(e=>e.tg==="attr."+k)).total; if (v) attr[k]=nz(attr[k])+v; }
   const p=tg=>E.filter(e=>e.tg===tg).reduce((a,e)=>a+e.v,0);
@@ -3294,6 +3296,11 @@ const triN=n=>n*(n+1)/2;
 const nz=v=>{ const n=+v; return Number.isFinite(n)?n:0; };
 const skBS=v=>[5,10,11,13,15].filter(x=>(+v||0)>=x).length;
 const csOf=t=>(t&&t.cs)||{};
+function isVeh(t){ return !!(t&&t.cs&&t.cs.veh&&t.cs.veh.on); }
+function drvOf(t){ if (!isVeh(t)) return null; const id=t.cs.veh.drv, D=id&&S.tokens[id]; return D&&D.cs&&!isVeh(D)?D:null; }
+function drvSk(t){ const D=drvOf(t); if (!D) return null; const dc=ecs(D), want=t.cs.veh.sk, L=skList(dc); const x=(want&&L.find(q=>q[0]===want))||L.find(q=>String(q[1]).includes("駕駛")); return x?[x[0],x[1],sV(dc,x[0])]:null; }
+const drvSkV=t=>{ const x=drvSk(t); return x?x[2]:0; };
+function vehCrew(t){ const V=(t&&t.cs&&t.cs.veh)||{}; return Object.keys(V.crew||{}).filter(id=>V.crew[id]&&S.tokens[id]&&id!==V.drv); }
 const cbOf=t=>(t&&t.cb)||{};
 const aV=(c,k)=>nz((c.attr||{})[k]);
 const sV=(c,k)=>(k&&k[0]==="@")?aV(c,k.slice(1)):nz((c.sk||{})[k]);   // "@屬性"：不用技能，改加第二個屬性
@@ -3305,7 +3312,7 @@ function derive326(c){
   const g=k=>aV(c,k), L=k=>legN(g(k)), size=nz(c.size)||5, [szH,szS]=size326(size);
   const wp=g("res")+g("com")+3*L("res")+3*L("com")+nz(c.wpB);
   return { size, wp,
-    hp: Math.max(1, g("sta")+szH+triN(L("sta"))+nz(c.hpB)),
+    hp: (c.veh&&c.veh.on&&nz(c.veh.hp)>0)?nz(c.veh.hp):Math.max(1, g("sta")+szH+triN(L("sta"))+nz(c.hpB)),
     will: g("res")+sV(c,"feel")+3*L("res")+nz(c.willB),
     init: g("dex")+g("com")+3*L("com")+nz(c.initB),
     speed: g("str")+g("dex")+szS+nz(c.spdB),
@@ -3324,7 +3331,7 @@ function derive235(c){
   const g=k=>aV(c,k), L=k=>legN(g(k)), size=nz(c.size)||5;
   const wp=g("res")+g("com")+L("res")+L("com")+nz(c.wpB);
   return { size, wp,
-    hp: Math.max(1, g("sta")+size+triN(L("sta"))+nz(c.hpB)),
+    hp: (c.veh&&c.veh.on&&nz(c.veh.hp)>0)?nz(c.veh.hp):Math.max(1, g("sta")+size+triN(L("sta"))+nz(c.hpB)),
     will: wp+L("res"),
     init: g("dex")+g("com")+L("com")+nz(c.initB),
     speed: size+g("str")+g("dex")+3*L("dex")+nz(c.spdB),
@@ -3350,8 +3357,9 @@ const poolCur=(t,pid)=>{ if (!pid) return enCur(t); const v=(cbOf(t).pen||{})[pi
 const poolPatch=(t,pid,v)=>pid?{pen:{...(cbOf(t).pen||{}),[pid]:v}}:{en:v};
 const poolSel=(c,key,cur)=>POOLS(c).length?fxSel("從哪個能量池",key,[["",c.enName||"能量池"],...POOLS(c).map(([id,p])=>[id,p.n||"能量池"])],cur||""):"";
 const wpUse=t=>{ const c=t?ecs(t):{}; return 3+(V3()?2*legN(aV(c,"pre")):0)+Math.max(0,nz(c.wpU))+(t&&t.cs?effSum(t,"wpU"):0); };
-function hpOf(t){ const d=derive(ecs(t)), cb=cbOf(t), b=nz(cb.b), l=nz(cb.l), a=nz(cb.a); return {max:d.hp,b,l,a,ok:Math.max(0,d.hp-b-l-a),noKO:!!(t&&t.cs&&immOf(t).noKO),noDie:!!(t&&t.cs&&immOf(t).noDie)}; }
-function hpAdd(h,D){ return {...(V3()?hpAdd326(h,D):hpAdd235(h,D)), noKO:h.noKO, noDie:h.noDie}; }
+function hpOf(t){ const d=derive(ecs(t)), cb=cbOf(t), b=nz(cb.b), l=nz(cb.l), a=nz(cb.a); return {max:d.hp,b,l,a,ok:Math.max(0,d.hp-b-l-a),noKO:!!(t&&t.cs&&immOf(t).noKO),noDie:!!(t&&t.cs&&immOf(t).noDie),veh:isVeh(t)}; }
+function hpAdd(h,D){ if (h.veh){ const raw=h.l+h.a+h.b+nz(D.l)+nz(D.a)+nz(D.b), l=Math.min(h.max,raw); return {max:h.max,b:0,l,a:0,ok:h.max-l,over:Math.max(0,raw-h.max),veh:true,noKO:true}; }
+  return {...(V3()?hpAdd326(h,D):hpAdd235(h,D)), noKO:h.noKO, noDie:h.noDie}; }
 /* 3.26：先全部加上，總和超過上限時 2B→1L、2L→1A 往下轉換到等於上限 */
 function hpAdd326(h,D){ let {max,b,l,a}=h; b+=nz(D.b); l+=nz(D.l); a+=nz(D.a); let over=0;
   let need=b+l+a-max; if (need>0 && b>0){ const x=Math.min(b,2*need); b-=x; l+=Math.ceil(x/2); need=b+l+a-max; }
@@ -3365,6 +3373,7 @@ function hpAdd235(h,D){ let {max,b,l,a}=h, ok=Math.max(0,max-b-l-a), over=0;
   for (const g of ["b","l","a"]) for (let i=0;i<(D[g]||0);i++) one(g);
   return {max,b,l,a,ok,over}; }
 function hpState(h){
+  if (h.veh){ const x=h.l+h.a+h.b; if (x>=h.max) return {k:"dead",n:"摧毀",c:"#5a1414",desc:"摧毀"}; const n=x?`結構受損 ${x}/${h.max}`:"完好"; return {k:"ok",n,c:x===0?"#3f8f5a":x*2<h.max?"#8a8f2a":"#c27a1f",desc:n}; }
   if (h.a>=h.max) return h.noDie?{k:"dying",n:"瀕死（滿 A，不會死亡）",c:"#7a1f3d"}:{k:"dead",n:"死亡",c:"#5a1414"};
   const eq=h.b+2*h.l+3*h.a, ko=h.ok===0;
   const desc = eq===0?"毫髮無損" : eq<=h.max?"輕微受傷" : eq<=2*h.max?"中度受傷" : "嚴重受傷";
@@ -3511,10 +3520,13 @@ function fxSaveRoll(T, sv, o={}){ if (!sv||sv==="none") return null;
   const ec=ecs(T), d=derive(ec), I=[]; let base, tags, name=SV2[sv];
   if (sv==="attr"){ const ak=o.sva||"sta", s2=o.sva2||"", isA=s2.startsWith("a:"), k2=s2?s2.slice(2):"surv";
     base=aV(ec,ak)+(isA?aV(ec,k2):sV(ec,k2)); tags=["dp.all","dp.attr."+ak,isA?"dp.attr."+k2:"dp.sk."+k2]; name=`${attrName(ak)}＋${isA?attrName(k2):skName(k2,ec)}`; }
+  else if (isVeh(T)){ if (sv!=="refl") return {dp:0,roll:rollPool(0,10),succ:99,name:`${name}（載具無視）`,R:{total:0,used:[],dropped:[]}};
+    base=aV(ec,"dex")+drvSkV(T)+3*legN(aV(ec,"dex")); tags=["dp.all"]; name="反射（機動＋駕駛）"; }
   else { base=sv==="fort"?d.fort:sv==="will"?d.will:d.refl; tags=SAVE_TAGS[sv]; }
   if (sv==="refl" && o.armor && !V3()){ let ap=nz(o.ap); const cb=cbOf(T);
     for (const [kk,n] of [["shield","盾牌"],["armor","盔甲"],["nat","天生"]]){ let v=kk==="shield"&&!cb.parry?0:nz(ec[kk]); const x=Math.min(v,ap); v-=x; ap-=x; if (v>0) I.push({ty:"器械",v,src:n+"防禦",grp:"sv:"+n}); } }
   if (sv==="refl" && nz(o.hs)>0) I.push({ty:"非加值",v:-1,src:"高速"});
+  if (nz(o.pen)) I.push({ty:"非加值",v:-nz(o.pen),src:o.penN||"減值"});
   const wnd=woundPen(T); if (wnd) I.push({ty:"傷勢",v:-wnd,src:"傷勢"});
   const SC=o.cond?effOf(T,["dp.svc"]).filter(e=>!e.cn||String(o.cond).includes(e.cn)||String(e.cn).includes(o.cond)):[];
   const R=stackSum([...effOf(T,tags),...SC,...I]), dp=base+R.total, roll=rollPool(dp,10);
@@ -3909,7 +3921,7 @@ function fxCalc(who, tid, f, o={}){
 }
 /* 範圍傷害的豁免 */
 function fxSave(r, s){ const T=r.T, M=r.M||{}, sv=M.save||"refl"; if (sv==="none") return null;
-  const ec=ecs(T), d=derive(ec), base=sv==="fort"?d.fort:sv==="will"?d.will:d.refl, I=[];
+  const ec=ecs(T), d=derive(ec), base=isVeh(T)?(sv==="refl"?aV(ec,"dex")+drvSkV(T)+3*legN(aV(ec,"dex")):99):sv==="fort"?d.fort:sv==="will"?d.will:d.refl, I=[];
   if (sv==="refl" && !M.roll){ let ap=r.ap; const cb=cbOf(T);
     for (const [kk,n] of [["shield","盾牌"],["armor","盔甲"],["nat","天生"]]){ let v=kk==="shield"&&!cb.parry?0:effOf(T,["def"]).filter(e=>e.ty===n).reduce((a,e)=>Math.max(a,e.v),nz(ec[kk])); const x=Math.min(v,ap); v-=x; ap-=x; if (v>0) I.push({ty:"器械",v,src:n+"防禦",grp:"sv:"+n}); } }
   if (sv==="refl" && r.hs>0) I.push({ty:"非加值",v:-1,src:"高速"});
@@ -3944,7 +3956,8 @@ function fxApplyDmg(r, D, f){ const T=r.T; let fin={b:0,l:0,a:0}, red=[];
   if (!xfer && tot>0 && !r.area && (r.cat==="melee"||r.cat==="ranged")){ const pct=effMax(T,"rfl",0); if (pct>0){ let n=Math.floor(tot*pct/100); const cap=effMax(T,"rflc",0); if (cap>0) n=Math.min(n,cap); if (n>0) refl=dAlloc(n,fin); } }
   const h0=hpOf(T), h1=hpAdd(h0,fin), st=hpState(h1), notes=[];
   if (!V3() && (fin.l*2>=h0.max || h1.a>h0.a) && (fin.l+fin.a)>0) notes.push("⚡ 符合基因鎖開啟條件");
-  if (h1.a>=h1.max && h0.a<h0.max) notes.push(h1.noDie?"瀕死：生命值全部是 A，但有能力撐住不會死亡":"💀 死亡");
+  if (h1.veh){ if (h1.ok===0 && h0.ok>0) notes.push("💥 載具摧毀"); }
+  else if (h1.a>=h1.max && h0.a<h0.max) notes.push(h1.noDie?"瀕死：生命值全部是 A，但有能力撐住不會死亡":"💀 死亡");
   else if (h1.ok===0 && h0.ok>0 && !h1.noKO) notes.push(h1.a>0&&!V3()?"昏迷且每輪惡化（可花 1 意志保持清醒 1 輪）":"昏迷（可花 1 意志保持清醒 1 輪）");
   if (h1.over) notes.push(`溢位 ${h1.over}`);
   return {fin,red,h1,st,notes,xfer,refl}; }
@@ -4037,7 +4050,7 @@ function fxDoAttack(){
       if (!r.area && !hit) core="：未命中";
       else { if (ft>0) it.push("@D"); else it.push(r.cl[0]==="disarm"||r.cl[0]==="sunder"?"不造成傷害":r.area&&!succ?"全部豁免":"無傷害");
         if (hit && r.cl[3]) it.push(r.cl[1]); if (xS) it.push(xS); if (cS) it.push(cS); if (dS) it.push(dS);
-        if (h1&&ft>0){ if (h1.a>=h1.max) it.push(h1.noDie?"瀕死":"死亡"); else if (Math.max(0,h1.max-h1.b-h1.l-h1.a)===0 && !h1.noKO) it.push("昏迷"); } }
+        if (h1&&ft>0){ if (h1.veh){ if (h1.ok===0) it.push("摧毀"); } else if (h1.a>=h1.max) it.push(h1.noDie?"瀕死":"死亡"); else if (Math.max(0,h1.max-h1.b-h1.l-h1.a)===0 && !h1.noKO) it.push("昏迷"); } }
       SH.push({nm, g:core||it.join("、").replace("@D",fmtD(fin)), p:core||it.join("、").replace("@D",see?fmtD(fin):"受傷")}); }
     results.push({hit,roll,nat,dbs:r.dbs,abs:r.abs,succ,cap:r.cap,D,fin:ap0.fin,red:ap0.red,notes:ap0.notes,tname:T.name,see,st:st.desc||st.n,dp:r.dp,area:r.area,sav,res,noDmg:r.cl[0]==="disarm"||r.cl[0]==="sunder"});
   }
@@ -4153,6 +4166,7 @@ function fxAmSheetHtml(c){ const am=c.am||{}, wl=c.w||{}, ids=sortAt(am);
     <p class="hint">${esc(amSummary(resolveDef(M,c),c))}${resolveDef(M,c)._err?`<br><span class="err">公式無法計算：${esc(resolveDef(M,c)._err.join("、"))}</span>`:""}</p></div>`; }
   return h+`<div class="row"><button class="btn" data-act="fxAmAdd">新增攻擊方式</button></div>`; }
 function fxReduce(T, D, w){ const c0=csOf(T), log=[], dt=w.dt||"phys"; D={...D};
+  if (isVeh(T)){ if (D.b){ log.push(`載具免疫 B −${D.b}`); D.b=0; } if (D.a){ D.l+=D.a; log.push(`A 改為 L`); D.a=0; } }
   const c={...c0, ign:effAdd(T,"ign",c0.ign), hard:effAdd(T,"hard",c0.hard), absP:effAdd(T,"absP",c0.absP), absA:effAdd(T,"absA",c0.absA), dr:effAdd(T,"dr",c0.dr), er:effAdd(T,"er",c0.er), neg:effAdd(T,"neg",c0.neg)};
   const cut=(n,why)=>{ n=nz(n); if (n<=0) return; const before=D.b+D.l+D.a; let left=n; for (const g of ["b","l","a"]){ const x=Math.min(D[g],left); D[g]-=x; left-=x; } const done=before-(D.b+D.l+D.a); if (done) log.push(`${why}−${done}`); };
   cut(c.ign,"忽略");
@@ -4162,6 +4176,7 @@ function fxReduce(T, D, w){ const c0=csOf(T), log=[], dt=w.dt||"phys"; D={...D};
     if (broken) log.push("破甲擊穿防彈"); else if (D.l||D.a){ D={b:D.b+D.l,l:D.a,a:0}; log.push("防彈降一級"); } }
   if (dt==="phys") cut(c.dr,"減免"); else if (dt==="energy") cut(c.er,"抗力");
   cut(c.neg,"抵消");
+  if (isVeh(T)){ const thr=nz(c0.veh.thr), tot=D.b+D.l+D.a; if (thr>0 && tot>0 && tot<thr){ D={b:0,l:0,a:0}; log.push(`低於閾值 ${thr}`); } }
   if (dt==="energy" && D.b+D.l+D.a>0){ if (c.vul){ D={b:D.b*2,l:D.l*2,a:D.a*2}; log.push("易傷×2"); } if (nz(c.vulX)){ const low=["b","l","a"].find(g=>D[g]>0); D[low]+=nz(c.vulX); log.push(`易傷＋${nz(c.vulX)}`); } }
   return {D,log}; }
 
@@ -4305,6 +4320,7 @@ function fxActHtml(t,who){
     <div class="row fx-tight">${fxChip("fxFull",`全力防禦（標準）`,cb.full)}${parryChips(c,cb)}${fxChip("fxFF","措手不及",cb.ff)}</div>
     <p class="hint">格擋是移動動作，持續到你下輪開始；全力防禦維持到你做出其他標準動作。被攻擊時每次都會依序扣格擋→閃避→基礎防禦。</p></div>`;
   h+=fxCondHtml(t);
+  h+=fxVehActHtml(t,who);
   h+=fxBuffActHtml(t,who);
   h+=fxAtkHtml(t,who);
   if (!V3()) h+=fxGlHtml(t);
@@ -4322,11 +4338,48 @@ function fxGlHtml(t){ const c=ecs(t), d=derive(c), cb=cbOf(t);
   else h+=`<p class="hint" style="margin-top:0">觸發條件：自己或重要的人生命極度危險，例如單次受到的 L 達生命上限一半以上，或受到任何 A。</p>`;
   h+=`<div class="row fx-tight"><button class="btn" data-act="fxGl" data-v="1">擲一階（D10＋${nz(c.gl1p)+legN(aV(c,"pre"))} ≥10）</button>${nz(c.gl1p)>=10?`<button class="btn" data-act="fxGl" data-v="2">擲二階（2D10＋${nz(c.gl2p)+legN(aV(c,"pre"))} ≥18）</button>`:""}</div></div>`;
   return h; }
+function fxVehSheetHtml(t,who){ const V=csOf(t).veh||{};
+  let h=`<div class="row fx-tight">${fxChk("這是載具（可以用來衝撞，受傷照載具規則）","cs:veh.on",V.on)}</div>`; if (!V.on) return h;
+  const D=drvOf(t), ppl=Object.entries(S.tokens).filter(([id,x])=>id!==who&&x.cs&&!isVeh(x)&&(S.isGM||tokenSeen(x)));
+  h+=`<h3>載具</h3><div class="fx-grid">${fxSel("類型","cs:veh.tp",[["light","輕型載具"],["heavy","重型載具"],["mech","戰鬥機器人"]],V.tp||"light")}${fxN("結構值（生命）","cs:veh.hp",V.hp,{ph:"必填"})}${fxN("速度（米）","cs:veh.spd",V.spd)}${fxN("加速度（米）","cs:veh.acc",V.acc)}${fxN("閾值","cs:veh.thr",V.thr,{ph:"0"})}
+    ${fxSel("駕駛員","cs:veh.drv",[["","（無人駕駛）"],...ppl.map(([id,x])=>[id,x.name])],V.drv||"",{wide:1})}${D?fxSel("駕駛用的技能","cs:veh.sk",[["","自動找名稱含「駕駛」的技能"],...skList(ecs(D)).map(([k,n])=>[k,n])],V.sk||"",{wide:1}):""}</div>
+    ${ppl.length?`<p class="hint" style="margin:4px 0 0">乘員（衝撞時受到載具傷害的一半，駕駛員自動算在內）：</p><div class="row fx-tight">${ppl.filter(([id])=>id!==V.drv).map(([id,x])=>fxChk(esc(x.name),`cs:veh.crew.${id}`,!!(V.crew||{})[id])).join("")}</div>`:""}
+    <p class="hint">下面的欄位這樣填：<b>力量＝出力</b>、<b>敏捷＝機動</b>、<b>天生防禦＝裝甲值</b>、<b>硬度＝硬度</b>。有駕駛員時，載具的攻擊和反射豁免用<b>駕駛員的技能</b>（反射＝機動＋駕駛＋傳奇機動×3）。載具免疫 B、受到的 A 改成 L，低於閾值的傷害無效，L 填滿結構值就摧毀；不擲強韌、意志豁免。</p>`;
+  return h; }
+function fxVehActHtml(t,who){ if (!isVeh(t)) return ""; const V=csOf(t).veh||{}, cb=cbOf(t), cur=nz(cb.vs), D=drvOf(t), f=S.fx.f||{}, tid=S.fx.tgt&&S.tokens[S.fx.tgt]?S.fx.tgt:"", ds=drvSk(t);
+  const targets=Object.entries(S.tokens).filter(([id,x])=>id!==who&&(S.isGM||tokenSeen(x))), crew=vehCrew(t).map(id=>S.tokens[id].name), drv=f.ramDrv!==false;
+  return `<h3>載具</h3><div class="fx-card"><div class="row" style="margin:0"><span class="fx-big num">${cur}</span><span class="meta">目前速度（米）${nz(V.spd)?`／最大 ${nz(V.spd)}`:""}${nz(V.acc)?`・加速度 ${nz(V.acc)}`:""}</span></div>
+    <div class="row fx-tight">${fxChip("fxVs","加速","","","up")}${fxChip("fxVs","減速","","","dn")}${fxChip("fxVs","停下","","","0")}</div>
+    <p class="hint" style="margin-top:0">駕駛員：${D?`${esc(D.name)}${ds?`（${esc(ds[1])} ${ds[2]}）`:"（找不到駕駛技能，到角色卡選）"}`:"未設定，到「角色卡」最上面選"}${crew.length?`；乘員：${esc(crew.join("、"))}`:""}</p>
+    <p class="hint" style="margin:8px 0 2px"><b>衝撞／碾壓</b></p>
+    <div class="fx-grid">${fxSel("撞誰","ui:tgt",[["","（選擇）"],...targets.map(([id,x])=>[id,x.name+(x.hidden?"（隱藏）":"")])],tid,{wide:1})}${fxSel("方式","f:ramKind",[["hit","撞擊（撞退）"],["crush","碾壓（停在目標上並擒抱）"]],f.ramKind||"hit")}${fxSel("駕駛成功數用來","f:ramUse",[["ram","衝撞：目標反射豁免減 DP"],["avoid","規避：減少傷害"]],f.ramUse||"ram")}</div>
+    <div class="row fx-tight">${fxChk("本輪有花移動動作駕駛（擲出力／機動取高＋駕駛）","f:ramDrv",drv&&!!D,{dis:!D})}</div>
+    <div class="row fx-tight"><button class="btn" data-act="fxRam" ${tid&&cur>0?"":"disabled"}>撞下去（${Math.floor(cur/2)}L）</button></div>
+    <p class="hint">雙方同時受到「速度÷2」點物理 L 傷：活物目標擲反射豁免，每成功 1 減 1 點；載具也少受等額傷害（無視自己的裝甲，硬度照算）。駕駛員和乘員受到載具所受傷害的一半。撞擊每 1 點傷害撞退 1 米；目標沒受傷時速度歸 0。兩台行進中的載具對撞請手動處理。</p></div>`; }
+function fxRamDo(who){ const V=S.tokens[who], tid=S.fx.tgt, T=tid&&S.tokens[tid]; if (!V||!isVeh(V)) return; if (!T){ toast("先選要撞的目標"); return; }
+  const f=S.fx.f||{}, cur=nz(cbOf(V).vs), base=Math.floor(cur/2); if (base<=0){ toast("目前速度是 0，撞不了"); return; }
+  const ec=ecs(V), D=drvOf(V), avoid=f.ramUse==="avoid", crush=f.ramKind==="crush", parts=[]; let ds=0;
+  if (f.ramDrv!==false && D){ const dp=Math.max(aV(ec,"str"),aV(ec,"dex"))+drvSkV(V), R=rollPool(dp,10); ds=R.succ; parts.push(`駕駛 ${dp}DP ${diceTxt(R)} ${ds} 成功`); }
+  let sv=0; const live=!!(T.cs&&!isVeh(T));
+  if (live){ const SV=fxSaveRoll(T,"refl",{pen:avoid?0:ds,penN:"駕駛衝撞"}); sv=SV.succ; parts.push(`${T.name} ${SV.name} ${SV.dp>0?SV.dp+"DP":"機運骰"} ${diceTxt(SV.roll)} ${sv} 成功`); }
+  const red=Math.min(base,sv+(avoid?ds:0)), dmg=base-red;
+  const hurt=(id,n)=>{ const x=S.tokens[id]; if (!x||!x.cs||n<=0) return {fin:0,txt:n>0?`${n}L`:"無傷害",p:{}}; const rr=fxReduce(x,{b:0,l:n,a:0},{dt:"phys"}), h1=hpAdd(hpOf(x),rr.D), ft=rr.D.b+rr.D.l+rr.D.a, st=hpState(h1);
+    return {fin:ft, p:{b:h1.b,l:h1.l,a:h1.a}, txt:`${ft?fmtD(rr.D):"無傷害"}${rr.log.length?`（${rr.log.join("、")}）`:""}${ft&&st.k!=="ok"?`，${st.n}`:""}`}; };
+  const tH=hurt(tid,dmg), vH=hurt(who,dmg), vp={...vH.p}, tp={...tH.p};
+  const msg=[`${V.name}${crush?"碾壓":"撞擊"} ${T.name}：速度 ${cur}，基礎傷害 ${base}L${parts.length?`（${parts.join("；")}）`:""}${red?`，減少 ${red}`:""}`, `${T.name} 受到 ${T.cs?tH.txt:`${dmg}L`}`, `${V.name} 受到 ${vH.txt}`];
+  const tf=T.cs?tH.fin:dmg;
+  if (tf>0){ if (crush){ const cs2=T.cs?condTo(T,"被擒抱",0,0):null; if (cs2) tp.conds=cs2; msg.push(`${V.name} 停在 ${T.name} 上，${T.name} 被擒抱`); } else msg.push(`${T.name} 被撞退 ${tf} 米`); }
+  else { vp.vs=null; msg.push(`${T.name} 沒有受傷，${V.name} 速度歸 0`); }
+  if (T.cs && Object.keys(tp).length) patchCb(tid,tp);
+  if (Object.keys(vp).length) patchCb(who,vp);
+  const half=Math.floor(vH.fin/2);
+  if (half>0) for (const id of [V.cs.veh.drv,...vehCrew(V)].filter(i=>i&&S.tokens[i])){ const h=hurt(id,half); if (Object.keys(h.p).length) patchCb(id,h.p); msg.push(`${S.tokens[id].name}（車內）受到 ${h.txt}`); }
+  fxLog(msg.join("；"),null,who); renderPanel(); draw(); }
 function fxSheetHtml(t,who){
   const c=csOf(t), d=derive(ecs(t)), wl=c.w||{}, wids=Object.keys(wl).sort((p,q)=>nz(wl[p].at)-nz(wl[q].at));
   const ec=ecs(t), lg=k=>{ const n=legN(aV(ec,k)), e=aV(ec,k)-aV(c,k); return (e?`（效果${e>0?"＋":"−"}${Math.abs(e)}）`:"")+(n?`（傳奇 ${n}）`:""); }, sb=k=>{ const n=skBS(sV(c,k)); return n?`（附加 ${n}）`:""; };
   const skx=Object.entries(c.skx||{}).filter(([,v])=>v), sk=S.fx.sk;
-  let h=`<h3>屬性</h3><div class="fx-grid">${ATTRS.map(([k,n])=>fxN(n+lg(k),`cs:attr.${k}`,aV(c,k))).join("")}</div>`;
+  let h=fxVehSheetHtml(t,who)+`<h3>屬性</h3><div class="fx-grid">${ATTRS.map(([k,n])=>fxN(n+lg(k),`cs:attr.${k}`,aV(c,k))).join("")}</div>`;
   h+=`<h3>技能</h3><div class="fx-grid">${skList(c).map(([k,n])=>fxN(n+sb(k),`cs:sk.${k}`,sV(c,k))).join("")}${fxN("體積","cs:size",nz(c.size)||5)}</div>
     ${skx.length?`<div class="row fx-tight">${skx.map(([k,v])=>`<span class="chip">${esc(v.n)}・${CAT_N[v.cat]||"生理系"} <button class="btn sm warn" data-act="fxSkDel" data-id="${esc(k)}" aria-label="刪除技能 ${esc(v.n)}" style="padding:0 6px">×</button></span>`).join("")}</div>`:""}
     <div class="row"><input type="text" data-fx="sk:n" value="${esc(sk.n)}" maxlength="12" placeholder="自訂技能名稱" style="flex:1;min-width:100px"><select data-fx="sk:cat">${Object.entries(CAT_N).map(([v,n])=>`<option value="${v}" ${sk.cat===v?"selected":""}>${n}</option>`).join("")}</select><button class="btn" data-act="fxSkAdd">新增技能</button></div>
@@ -4569,6 +4622,8 @@ async function fxClick(a, id, b){
     patchCs(who,nc); renderPanel(); return; }
   if (a==="fxCtrInc"){ const nv=clamp(nz((cb.ctr||{})[id])+nz(v),0,ctrMax(t,id)); patchCb(who,{ctr:{...(cb.ctr||{}),[id]:nv}}); renderPanel(); return; }
   if (a==="fxCdClr"){ patchCb(who,{cd:null}); renderPanel(); return; }
+  if (a==="fxRam"){ fxRamDo(who); return; }
+  if (a==="fxVs"){ if (!isVeh(t)) return; const V=c.veh||{}, cur=nz(cb.vs), acc=nz(V.acc)||1, mx=nz(V.spd)||9999, n=v==="0"?0:v==="up"?Math.min(mx,cur+acc):Math.max(0,cur-acc); if (n===cur) return; patchCb(who,{vs:n||null}); fxLog(`${t.name} 速度 ${cur} → ${n}`,null,who); renderPanel(); return; }
   if (a==="fxTog"){ const b=(c.bf||{})[id]; if (!b) return; const tg={...(cb.tog||{})};
     if (tg[id]){ delete tg[id]; patchCb(who,{tog:Object.keys(tg).length?tg:null}); fxLog(`${t.name} ${bMode(b)==="next"?"取消":"關閉"}「${b.n}」`,null,who); renderPanel(); draw(); return; }
     if (nz(b.wp) && wpCur(t)<nz(b.wp)){ toast("意志力不足"); return; } if (nz(b.en) && poolCur(t,b.enP)<nz(b.en)){ toast(`${poolNm(c,b.enP)}不足`); return; }
