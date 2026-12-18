@@ -263,6 +263,7 @@ input[type=color]{width:40px;height:34px;padding:0;border:1px solid var(--line);
     <span id="role" class="role solo">單機</span>
     <button id="floorTag" class="role floor" hidden></button>
     <span class="sp"></span>
+    <button class="hbtn" id="btnPeople" hidden aria-label="房間裡的人">👥</button>
     <button class="hbtn" id="btnChar">角色</button>
     <button class="hbtn" id="btnPanel">面板</button>
     <div id="moreWrap">
@@ -608,7 +609,7 @@ const S = {
   tokens: {}, templates: {}, combat: {round:1, turn:0, order:[]},
   me: (()=>{ try{ const u=JSON.parse(ls("bm-dc")||"null"); if(u&&u.id) return "dc_"+u.id; }catch{} return ls("bm-dev") || (()=>{ const v="d"+uid(); lsSet("bm-dev",v); return v; })(); })(),
   myName: ls("bm-name") || "",
-  isGM: false, online: false, room: "", meta: null,
+  isGM: false, online: false, room: "", meta: null, spec: false, specAll: false, members: {},
   view: {x:40, y:40, s:44},
   tool: "select", coneAngle: 90, floors: {}, areaSel: "", patterns: {}, patSel: ls("bm-pat")||"",
   sel: null, selTpl: null, preview: false,
@@ -688,7 +689,8 @@ function visibleCells(){
   }
   visCache.key=key; visCache.set=vis; return vis;
 }
-const fogActive = () => S.cfg.fog && (!S.isGM || S.preview);
+const specClear = () => S.spec && S.specAll;
+const fogActive = () => S.cfg.fog && (!S.isGM || S.preview) && !specClear();
 function tokenSeen(t){
   if (t.hidden && !S.isGM) return false;
   if (t.ownerId!==S.me && areaCover() && S.cfg.areas && tokInHidden(t)) return false;
@@ -982,7 +984,7 @@ function paint(){
 
   if (S.cfg.fog){
     const vis=visibleCells();
-    if (!S.isGM || S.preview){
+    if ((!S.isGM || S.preview) && !specClear()){
       ctx.fillStyle = S.isGM ? "rgba(6,9,10,.62)" : "rgb(9,12,13)"; ctx.beginPath();
       const vd=hasVoid()?S.cfg.void:""; for(let i=0;i<vis.length;i++) if(!vis[i] && !(vd&&vd.charCodeAt(i)===49)) ctx.rect((i%cols)*s-.25,((i/cols)|0)*s-.25,s+.5,s+.5);
       ctx.fill();
@@ -1545,6 +1547,9 @@ function renderTools(){
   const lActive=S.tool==="bg"||LAYER_TOOLS.some(([k])=>S.tool===k), lCur=S.tool==="bg"?["bg","底圖"]:LAYER_TOOLS.find(([k])=>S.tool===k);
   if (S.tool==="bg" && !(S.isGM && S.cfg.bgId)) S.tool="select";
   let h=`<button class="tool" data-tool="select" aria-pressed="${S.tool==="select"}">${svg("select")}<span>選取</span></button>`;
+  if (S.spec){ h+=`<button class="tool" data-tool="ruler" aria-pressed="${S.tool==="ruler"}">${svg("ruler")}<span>量尺</span></button>`;
+    if (S.cfg.fog) h+=`<button class="tool" data-act="specFog" aria-pressed="${!S.specAll}">${svg("circle")}<span>${S.specAll?"迷霧：關":"迷霧：開"}</span></button>`;
+    h+=`<button class="tool" data-act="openCard">${svg("card")}<span>角色卡</span></button>`; $("#tools").innerHTML=h; return; }
   h+=`<button class="tool" data-tool="arrow" aria-pressed="${S.tool==="arrow"}">${svg("arrow")}<span>箭頭</span></button>`;
   h+=`<button class="tool" data-tool="ruler" aria-pressed="${S.tool==="ruler"}">${svg("ruler")}<span>量尺</span></button>`;
   h+=`<button class="tool" data-grp="range" aria-pressed="${rActive||openToolGrp==="range"}">${svg(rCur?rCur[0]:"circle")}<span>${rCur?rCur[1]:"範圍"} ▾</span></button>`;
@@ -1569,6 +1574,7 @@ function onToolBtnClick(b){
     renderTools(); draw(); return;
   }
   const a=b.dataset.act;
+  if (a==="specFog"){ S.specAll=!S.specAll; visCache.key=null; renderTools(); draw(); toast(S.specAll?"已關閉迷霧：看得到整張地圖":"已開啟迷霧：和玩家看到的一樣"); return; }
   if (a==="add"){ closeToolPop(); addToken(); }
   if (a==="openCard"){ closeToolPop();
     if ($("#sheet").classList.contains("open") && S.tab==="fight" && S.fx.sub==="sheet"){ closeSheet(); return; }
@@ -1597,7 +1603,7 @@ function fitView(){
   S.view.x = cols*s+24>r.width ? 12 : (r.width-cols*s)/2;
   S.view.y = rows*s+24>r.height ? 12 : (r.height-rows*s)/2; draw();
 }
-function addToken(){
+function addToken(){ if (S.spec){ toast("觀戰中不能新增棋子"); return; }
   const r=cv.getBoundingClientRect(); let [wx,wy]=s2w(r.width/2,r.height/2);
   const n=Object.keys(S.tokens).length;
   const t={name:`棋子${n+1}`,size:"medium",color:PALETTE[n%PALETTE.length],vision:20,claimable:false,hidden:false,at:Date.now(),createdBy:S.me};
@@ -1615,6 +1621,7 @@ function addToken(){
 /* ============ 面板 ============ */
 $("#floorTag").onclick=()=>{ if (S.isGM) openSheet("map"); else toast(`目前在「${S.cfg.floorName||"1F"}」，由 GM 切換樓層`); };
 $("#btnPanel").onclick=()=>{ $("#sheet").classList.contains("open") ? closeSheet() : openSheet(S.tab); };
+$("#btnPeople").onclick=()=>openRoster();
 $("#btnTestP").onclick=()=>{ const q=new URLSearchParams(location.search); q.set("room",S.room); if (DB_URL) q.set("db",DB_URL); q.set("as","player"); window.open(location.origin+location.pathname+"?"+q.toString(),"_blank"); toast("已開新分頁：那邊是獨立的測試玩家身分，可以認領角色測試"); };
 if (TESTP){ document.title="【測試玩家】"+document.title; if (!ls("bm-name")) lsSet("bm-name","測試玩家"); if (!S.myName) S.myName=ls("bm-name"); const tg=document.createElement("div"); tg.textContent="測試玩家模式"; tg.style.cssText="position:fixed;left:50%;top:4px;transform:translateX(-50%);z-index:9999;background:#c0392b;color:#fff;font-size:12px;padding:2px 10px;border-radius:999px;pointer-events:none"; document.body.appendChild(tg); }
 $("#btnPreview").onclick=()=>{ S.preview=!S.preview; $("#btnPreview").setAttribute("aria-pressed",S.preview); visCache.key=null; draw(); };
@@ -1626,7 +1633,7 @@ $("#moreMenu").addEventListener("click", e=>{ const b=e.target.closest("button")
 }
 function openSheet(tab){ S.tab=tab||S.tab; $("#sheet").classList.add("open"); renderPanel(); }
 function closeSheet(){ $("#sheet").classList.remove("open"); }
-function tabsFor(){ const t=[["token","棋子"],["fight","戰鬥"],["init","回合"],["pats","範圍"],["players","認領"]]; if (S.isGM) t.push(["music","音樂"],["map","地圖"],["saves","存檔"]); return t; }
+function tabsFor(){ if (S.spec) return [["fight","戰鬥"],["init","回合"]]; const t=[["token","棋子"],["fight","戰鬥"],["init","回合"],["pats","範圍"],["players","認領"]]; if (S.isGM) t.push(["music","音樂"],["map","地圖"],["saves","存檔"]); return t; }
 let panelDirty=false;
 function renderPanel(){
   if (!$("#sheet").classList.contains("open")) return;
@@ -3126,7 +3133,7 @@ async function askName(force){
   for (const [id,t] of Object.entries(S.tokens)) if (t.ownerId===S.me && t.ownerName!==S.myName) patchToken(id,{ownerName:S.myName});
   return S.myName;
 }
-async function claim(id){
+async function claim(id){ if (S.spec){ toast("觀戰中不能認領角色：要參加請按右上角「⋯」→「切換身分」"); return; }
   const t=S.tokens[id]; if(!t||t.ownerId){ toast("這個棋子已經有人了"); return; }
   if (SECURE() && !S.isGM && !legacyRoom() && !await authP){ toast("身分驗證失敗，請重新整理再試"); return; }
   if (!S.isGM) await askName(false);
@@ -4068,7 +4075,7 @@ function fxAtkHtml(t,who){
   const see=canSeeStats(r.T);
   h+=`<div class="fx-res"><div class="row" style="margin:0"><span class="meta">攻擊</span><span class="fx-big num">${r.dp>0?r.dp:"機運骰"}</span><span class="meta">DP${r.dp>0?"":`（${r.dp}）`}・附加成功 ${r.abs}・上限 ${r.cap}・${esc(GRADE[gOf(r.w,r.T)])}</span></div>
     <p class="hint">${esc(r.parts.join("、"))}${r.br&&(r.br.used.length||r.br.dropped.length)?`<br>加值：${esc(bonusLine(r.br))}`:""}${see?`<br>−目標防禦 ${r.def.total}（${esc(defTxt(r.def))}${r.def.notes.length?"；"+esc(r.def.notes.join("、")):""}）`:`<br>已扣除目標防禦（GM 未公開數值）`}</p>`;
-  if (r.info.length) h+=`<p class="hint">${esc(r.info.join("；"))}</p>`;
+  { const inf=see?r.info:r.info.filter(x=>!/^目標/.test(x)); if (inf.length) h+=`<p class="hint">${esc(inf.join("；"))}</p>`; }
   if (r.warn.length) h+=`<p class="err">${esc(r.warn.join("；"))}</p>`;
   h+=`<div class="row" style="margin-bottom:0"><button class="btn primary" data-act="fxAttack" ${r.block?"disabled":""}>${S.cfg.fxTac?"宣告攻擊":"擲骰攻擊"} ${esc(r.T.name)}</button>${!isMelee?`<button class="btn" data-act="fxAim">瞄準一輪（${nz(cbOf(t).aim)}）</button>`:""}</div></div></div>`;
   return h+fxLastHtml();
@@ -4220,6 +4227,15 @@ const fxChip=(act,label,on,id="",v="")=>`<button class="chip" data-act="${act}" 
 function hpBoxes(h){ let s=""; for (let i=0;i<h.max;i++){ const g=i<h.ok?"":i<h.ok+h.b?"b":i<h.ok+h.b+h.l?"l":"a"; s+=`<i class="${g}">${g?g.toUpperCase():""}</i>`; } return `<div class="hpbar" aria-label="生命 ${h.ok} 完好 ${h.b}B ${h.l}L ${h.a}A">${s}</div>`; }
 
 function panelFight(){
+  if (S.spec){ if (S.fx.sub!=="log") S.fx.sub="sheet";
+    let h=`<div class="fx-sub" role="tablist">${[["sheet","角色卡"],["log","紀錄"]].map(([k,n])=>`<button data-act="fxSub" data-v="${k}" aria-pressed="${S.fx.sub===k}">${n}</button>`).join("")}</div>`;
+    if (S.fx.sub==="log") return h+fxLogHtml();
+    const L=Object.entries(S.tokens).filter(([,t])=>t.cs&&!t.hidden&&(t.ownerId||S.cfg.fxReveal)).sort((a,b)=>String(a[1].name).localeCompare(String(b[1].name)));
+    if (!L.length) return h+`<p class="empty">還沒有可以看的角色卡。</p>`;
+    let id=S.fx.viewWho; if (!L.some(([i])=>i===id)) id=S.fx.viewWho=(S.sel&&L.some(([i])=>i===S.sel))?S.sel:L[0][0];
+    const t=S.tokens[id];
+    return h+`<div class="row"><label>角色</label><select data-fx="ui:viewWho" style="flex:1">${L.map(([i,x])=>`<option value="${i}" ${i===id?"selected":""}>${esc(x.name)}${x.ownerName?`（${esc(x.ownerName)}）`:""}</option>`).join("")}</select></div>
+      <p class="hint">觀戰模式：只能看，不能修改。</p><fieldset disabled style="border:0;padding:0;margin:0;min-width:0">${fxStatusCard(t,id)}${fxSheetHtml(t,id)}</fieldset>`; }
   const subs=[["act","行動"],...(BANDON()?[["band","距離"]]:[]),["sheet","角色卡"],["dice","擲骰"],["log","紀錄"],["mg","管理"]];
   if (S.fx.sub==="band" && !BANDON()) S.fx.sub="act";
   let h=bandModeRow()+`<div class="fx-sub" role="tablist">${subs.map(([k,n])=>`<button data-act="fxSub" data-v="${k}" aria-pressed="${S.fx.sub===k}">${n}</button>`).join("")}</div>`;
@@ -4455,7 +4471,7 @@ function fxChange(el){
   if (el.type==="checkbox") v=el.checked; else if (el.type==="number") v=el.value===""?"":nz(el.value); else v=el.value;
   if (typeof v==="string" && el.type!=="number") v=v.trim().slice(0,40);
   if (scope==="ui" && path==="tpl"){ S.fx.tpl=v; if (v && S.templates[v]){ S.selTpl=v; S.sel=null; } draw(); renderPanel(); return; }
-  if (scope==="ui"){ if (path==="who"){ S.fx.who=v; S.fx.last=null; S.fx.cast=null; S.fx.castSel={}; S.fx.atkSel={}; } if (path==="tgt") S.fx.tgt=v||null; if (path==="center") S.fx.center=v; renderPanel(); return; }
+  if (scope==="ui"){ if (path==="viewWho") S.fx.viewWho=v; if (path==="who"){ S.fx.who=v; S.fx.last=null; S.fx.cast=null; S.fx.castSel={}; S.fx.atkSel={}; } if (path==="tgt") S.fx.tgt=v||null; if (path==="center") S.fx.center=v; renderPanel(); return; }
   if (scope==="asel"){ const P0=fxPick(ecs(S.tokens[fxWho()]||{}),S.fx.f), cnt=nz(P0.M&&P0.M.cnt), sel={...S.fx.atkSel,[path]:v};
     if (v && cnt && Object.keys(sel).filter(k=>sel[k]).length>cnt){ el.checked=false; toast(`最多 ${cnt} 個目標`); return; } S.fx.atkSel=sel; renderPanel(); return; }
   if (scope==="pt"){ S.fx.pt={...(S.fx.pt||{}),[path]:v}; return; }
@@ -5076,7 +5092,9 @@ function setRole(){
   const r=$("#role");
   if (!S.online){ r.className="role solo"; r.textContent="單機"; }
   else if (S.isGM){ r.className="role gm"; r.textContent="GM"; }
+  else if (S.spec){ r.className="role pl"; r.textContent="觀戰"; }
   else { r.className="role pl"; r.textContent="玩家"; }
+  $("#btnChar").hidden=!!S.spec; updRoster();
   $("#btnPreview").hidden=!(S.isGM && S.cfg.fog);
   $("#btnRole").hidden=!S.online; $("#btnInvite").hidden=!S.online; $("#btnTestP").hidden=!(S.online && S.isGM && !TESTP);
 }
@@ -5110,10 +5128,11 @@ function openGate(err){
     g.innerHTML=`<div class="gate-card"><h2>${esc(S.cfg.title||"戰術地圖")}</h2><p class="hint">房間代碼 <span class="code">${esc(S.room)}</span></p>
     <p class="hint">本房間需要 <b>Discord 登入</b> 才能進入，登入後會自動認出你的角色與資料。</p>
     <button type="button" class="btn dc" data-dc="login" style="width:100%;padding:12px;font-size:16px;margin:8px 0">使用 Discord 登入</button>
+    <button class="choice" data-role="spec"><b>不登入，先觀戰</b><span>只能看地圖、紀錄和玩家的角色卡，不能操作。</span></button>
     <p class="err" id="gErr">${esc(err||"")}</p>
     <div class="row" style="justify-content:flex-end;margin-top:8px"><button class="btn" data-role="home">回到房間列表</button></div></div>`;
     g.classList.add("open");
-    g.onclick=e=>{ const b=e.target.closest("button[data-role]"); if(b&&b.dataset.role==="home") goHome(); };
+    g.onclick=e=>{ const b=e.target.closest("button[data-role]"); if(b&&b.dataset.role==="home") goHome(); if(b&&b.dataset.role==="spec"){ if (!S.myName) S.myName="觀眾"; enterAs(false,true); } };
     return;
   }
   const remembered = ls("bm-gm-"+S.room);
@@ -5122,6 +5141,7 @@ function openGate(err){
   ${DC.barHtml()}
   <label class="fld"><span>你的名字</span><input type="text" id="gName" value="${esc(S.myName||dc.name)}" maxlength="16" placeholder="例如：小明"></label>
   <button class="choice pl" data-role="player"><b>我是玩家</b><span id="gMine">${esc(gateMineText())}</span></button>
+  <button class="choice" data-role="spec"><b>我要觀戰</b><span>不認領角色，只看地圖、紀錄和玩家的角色卡。</span></button>
   <button class="choice gm" data-role="gm"><b>我是 GM</b><span>${gmOk?"這台裝置已記住 GM 身分。":"需要輸入開房時設定的 GM 密碼。"}</span></button>
   <div id="gmPwBox" hidden><label class="fld"><span>GM 密碼</span><input type="password" id="gPw" autocomplete="current-password"></label><div class="row" style="justify-content:flex-end"><button class="btn gm" data-role="gmpw">以 GM 進入</button></div></div>
   <p class="err" id="gErr">${esc(err||"")}</p>
@@ -5131,6 +5151,7 @@ function openGate(err){
     const b=e.target.closest("button[data-role]"); if(!b) return;
     const nm=$("#gName").value.trim().slice(0,16);
     if (b.dataset.role==="home") return goHome();
+    if (b.dataset.role==="spec"){ setName(nm||S.myName||"觀眾"); enterAs(false,true); return; }
     if (b.dataset.role==="player"){
       if (SECURE() && !legacyRoom() && !await authP){ $("#gErr").textContent="身分驗證失敗，目前只能旁觀；可以重新整理或重新用 Discord 登入。"; if (!b.dataset.warned){ b.dataset.warned="1"; return; } }
       if (!nm){ $("#gErr").textContent="請先輸入名字"; $("#gName").focus(); return; }
@@ -5152,19 +5173,41 @@ function openGate(err){
 }
 function setName(n){ if(!n) return; S.myName=n; lsSet("bm-name",n);
   for (const [id,t] of Object.entries(S.tokens)) if (t.ownerId===S.me && t.ownerName!==n) patchToken(id,{ownerName:n}); }
-function enterAs(gm){
+/* 房間名單：誰在線、控制哪個角色；GM 會看到「不在成員名單」的警示（那個人的戰鬥寫入會被資料庫拒絕） */
+function rosterData(){
+  const P=S.peers||{}, toks=Object.entries(S.tokens||{}), chk=SECURE()&&S.online&&!legacyRoom();
+  const ids=new Set([...Object.keys(P).filter(k=>P[k]&&P[k].name), ...toks.map(([,t])=>t.ownerId).filter(Boolean)]), out=[];
+  for (const id of ids){ const p=P[id], mine=toks.filter(([,t])=>t.ownerId===id), mk=(S.members||{})[id];
+    const warn = chk && mine.length && !(p&&p.role==="gm") && !(mk && S.tokens[mk] && S.tokens[mk].ownerId===id) ? "不在成員名單：他的戰鬥、紀錄等寫入會被資料庫拒絕。請他重新整理頁面；還是不行就請他重新登入 Discord。" : "";
+    out.push({id, name:(p&&p.name)||(mine[0]&&mine[0][1].ownerName)||"（未知）", role:p?(p.role||"player"):"", on:!!(p&&p.name), test:!!(p&&p.test), toks:mine.map(([,t])=>t.name), warn, me:id===S.me}); }
+  const rk=x=>x.role==="gm"?0:x.role==="player"?1:x.role==="spec"?2:3;
+  return out.sort((a,b)=>(b.on-a.on)||(rk(a)-rk(b))||String(a.name).localeCompare(String(b.name)));
+}
+function updRoster(){ const b=$("#btnPeople"); if (!b) return; if (!S.online || $("#gate").classList.contains("open")){ b.hidden=true; return; }
+  const L=rosterData(), n=L.filter(x=>x.on).length, w=S.isGM&&L.some(x=>x.warn); b.hidden=false; b.textContent=`👥 ${n}${w?" ⚠":""}`; b.classList.toggle("warn",!!w);
+  if ($("#modal").dataset.roster==="1") openRoster(); }
+function openRoster(){ const m=$("#modal"), L=rosterData(), RN={gm:"GM",player:"玩家",spec:"觀戰"};
+  const close=()=>{ m.classList.remove("open"); m.innerHTML=""; m.onclick=null; delete m.dataset.roster; };
+  m.dataset.roster="1";
+  m.innerHTML=`<div class="gate-card char-card"><div class="char-head"><h2 style="margin:0;flex:1">房間裡的人</h2><button class="close" data-r="close" aria-label="關閉">×</button></div>
+    ${S.isGM&&L.some(x=>x.warn)?`<p class="err">有人目前沒辦法正常寫入資料，見下方 ⚠️。</p>`:""}
+    <div class="list">${L.map(x=>`<div class="item" style="display:block"><div style="display:flex;gap:6px;align-items:baseline;flex-wrap:wrap"><b>${esc(x.name)}${x.me?"（你）":""}</b><span class="meta">${x.on?"🟢 在線":"⚪ 離線"}${x.role?"・"+(RN[x.role]||x.role):""}${x.test?"・測試":""}</span></div>${x.toks.length?`<div class="meta">控制：${esc(x.toks.join("、"))}</div>`:""}${S.isGM&&x.warn?`<div class="err">⚠️ ${esc(x.warn)}</div>`:""}</div>`).join("")||`<p class="empty">沒有人</p>`}</div>
+    <div class="row" style="justify-content:flex-end;margin-top:14px"><button class="btn" data-r="close">關閉</button></div></div>`;
+  m.classList.add("open"); m.onclick=e=>{ if (e.target===m || e.target.closest('[data-r="close"]')) close(); }; }
+function enterAs(gm, spec){
+  S.spec=!gm&&!!spec; S.specAll=false; if (S.spec){ S.tool="select"; S.tab="fight"; S.fx.sub="sheet"; }
   S.isGM=gm; S.preview=false; $("#btnPreview").setAttribute("aria-pressed","false");
   $("#gate").classList.remove("open");
   if (!gm && !["select","ruler","circle","cone","rect","line"].includes(S.tool)) S.tool="select";
   addRecent(S.room, S.cfg.title, gm?"gm":"player");
   const pr=ref(`${R}/presence/${S.me}`);
-  pr.set({name:S.myName||"?", role:gm?"gm":"player", at:Date.now()}).catch(()=>{});
+  pr.set({name:S.myName||"?", role:gm?"gm":S.spec?"spec":"player", at:Date.now(), test:TESTP||null}).catch(()=>{});
   pr.onDisconnect().remove();
   if (gm) startSaves();
   visCache.key=null; selbarKey="x"; setRole(); renderAll(); renderMusic();
   if (M.state && M.state.playing) unlockAudio();
   if (!gm){ const mine=Object.entries(S.tokens).find(([,t])=>t.ownerId===S.me&&!isCreator(t)) || Object.entries(S.tokens).find(([,t])=>t.ownerId===S.me);
-    if (mine) focusToken(mine[0]); else openSheet("players"); }
+    if (mine) focusToken(mine[0]); else if (!S.spec) openSheet("players"); }
 }
 let savesOn=false;
 function startSaves(){ if (savesOn) return; savesOn=true; listen(`${R}/saves`, v=>{ S.saves=Object.entries(v||{}).map(([id,s])=>({id,...s})).sort((a,b)=>b.at-a.at); if(S.tab==="saves") renderPanel(); }); }
@@ -5285,7 +5328,7 @@ function subscribeRoom(){
   });
   listen(`${R}/tokens`, v=>{
     S.tokens=v||{}; if (S.sel && !S.tokens[S.sel]) S.sel=null;
-    S.tokensReady=true; if (S.isGM) pruneCombat(); memberSync();
+    S.tokensReady=true; if (S.isGM) pruneCombat(); memberSync(); updRoster();
     const gmEl=$("#gMine"); if (gmEl) gmEl.textContent=gateMineText();
     visCache.key=null; renderPanel(); updateHud(); draw();
     if (f2){ f2=false; done(); }
@@ -5310,8 +5353,9 @@ function subscribeRoom(){
   if (S.online){
     fb.ref(".info/serverTimeOffset").on("value", s=>{ M.off=+s.val()||0; });
     let peerKey="";
-    listen(`${R}/presence`, v=>{ S.peers=v||{}; draw(); const k=Object.entries(S.peers).map(([id,p])=>id+":"+(p&&p.name)).sort().join("|"); if (k!==peerKey){ peerKey=k; renderPanel(); } });
-    fb.ref(".info/connected").on("value", s=>{ if (s.val()===false && !f1) status("連線中斷，重新連線中…"); else if (s.val()) { status(null); if (!$("#gate").classList.contains("open")){ const pr=ref(`${R}/presence/${S.me}`); pr.update({name:S.myName||"?",role:S.isGM?"gm":"player",at:Date.now()}).catch(()=>{}); pr.onDisconnect().remove(); } } });
+    listen(`${R}/members`, v=>{ S.members=v||{}; updRoster(); });
+    listen(`${R}/presence`, v=>{ S.peers=v||{}; draw(); updRoster(); const k=Object.entries(S.peers).map(([id,p])=>id+":"+(p&&p.name)).sort().join("|"); if (k!==peerKey){ peerKey=k; renderPanel(); } });
+    fb.ref(".info/connected").on("value", s=>{ if (s.val()===false && !f1) status("連線中斷，重新連線中…"); else if (s.val()) { status(null); if (!$("#gate").classList.contains("open")){ const pr=ref(`${R}/presence/${S.me}`); pr.update({name:S.myName||"?",role:S.isGM?"gm":S.spec?"spec":"player",at:Date.now(),test:TESTP||null}).catch(()=>{}); pr.onDisconnect().remove(); } } });
   }
 }
 function status(msg){ const s=$("#status"); if(!msg){ s.hidden=true; return; } s.hidden=false; s.textContent=msg; }
