@@ -3178,7 +3178,7 @@ function tgList(c){ return [
   ...Object.entries((c&&c.ctr)||{}).filter(([,x])=>x).flatMap(([id,x])=>[[`cg.${id}.hit`,`${x.n||"刻度"}：命中時每目標獲得`,"sum"],[`cg.${id}.hurt`,`${x.n||"刻度"}：每輪第一次被命中時獲得`,"sum"],[`cg.${id}.rs`,`${x.n||"刻度"}：每輪開始時獲得`,"sum"],[`cmax.${id}`,`${x.n||"刻度"}：上限`,"sum"]]),
   ["rfl","反彈：最終傷害的 %（受近戰／遠程攻擊時）","max"],["rflc","反彈上限（點，0＝不限）","max"],["tr","代受傷害：轉給施放者的 %（對隊友施放）","max"],
   ["atk.ffA","攻擊令目標措手不及（填 1）","sum"],["atk.tch","攻擊為接觸攻擊（填 1）","sum"],["imm.ff","免疫措手不及／反措手（填 1）","sum"],["imm.tch","免疫接觸攻擊（填 1）","sum"],
-  ["apR","抵破甲（取最高，不疊加）","max"],["hsR","無視高速（取最高，不疊加）","max"],["fh","快速醫療（各來源相加）","sum"],["rg","再生（各來源相加）","sum"],["rr","每回合可重骰次數","sum"],
+  ["apR","抵破甲（取最高，不疊加）","max"],["hsR","無視高速（取最高，不疊加）","max"],["fh","快速醫療","sum"],["rg","再生","sum"],["rr","每回合可重骰次數","sum"],
   ["imm.mh","免疫多次攻擊減值（點）","sum"],["speed","速度（米）","sum"],["init","先攻","sum"],["size","體積","sum"],["hp","生命上限","sum"],["wp","意志值","sum"],["en","能量池上限","sum"],
 ]; }
 const tgMode=(c,tg)=>(tgList(c).find(x=>x[0]===tg)||[,"","dp"])[2];
@@ -4102,20 +4102,40 @@ function fxReduce(T, D, w){ const c0=csOf(T), log=[], dt=w.dt||"phys"; D={...D};
 function fxTurnEnd(e){ if (!e||!e.tid) return; fxZoneTick(e.tid,"end"); const t=S.tokens[e.tid]; if (!t||!t.cs||V3()) return; const h=hpOf(t);
   if (h.ok===0 && h.a>0 && h.a<h.max){ const n={b:h.b,l:h.l,a:h.a}; if (n.l>0){ n.l--; n.a++; } else if (n.b>0){ n.b--; n.a++; }
     patchCb(e.tid,n); fxLog(`${t.name} 傷勢惡化：1 點轉為 A${n.a>=h.max?"，💀 死亡":""}`, null, e.tid); } }
-function healOf(t){ const c=csOf(t), F=effOf(t,["fh"]).filter(e=>e.v>0), G=effOf(t,["rg"]).filter(e=>e.v>0);
-  return {fh:Math.max(0,nz(c.fh))+F.reduce((a,e)=>a+e.v,0), fh4:Math.max(nz(c.fh),0,...F.map(e=>e.v))>=4, rg:Math.max(0,nz(c.rg))+G.reduce((a,e)=>a+e.v,0)}; }
-/* 快速醫療：每回合開始恢復 N 點 B／L；任一來源達 4 可改為恢復 1 點 A。再生：每回合開始恢復 N 點，先恢復最嚴重的（含 A） */
-function fxHealStart(tid,msgs){ const t=S.tokens[tid]; if (!t||!t.cs) return; const H=healOf(t); if (!H.fh&&!H.rg) return;
+const HC_T={"":"無代價",pool:"扣能量池",wp:"扣意志力",ctr:"累積刻度",cond:"累積不良狀態點數"};
+/* 恢復來源：角色卡的快速醫療／再生（用角色卡的代價設定）、每個被動或開啟中的技能（用技能自己的代價設定）、其他效果 */
+function healSrcs(t){ const c=csOf(t), tg=cbOf(t).tog||{}, ctx={...c,_cv:cvOf(t)}, out=[], pas={fh:0,rg:0};
+  if (nz(c.fh)>0) out.push({key:"cs.fh",n:"快速醫療",v:nz(c.fh),o:c});
+  if (nz(c.rg)>0) out.push({key:"cs.rg",n:"再生",v:nz(c.rg),o:c});
+  for (const [id,b] of Object.entries(c.bf||{})){ if (!b || !(bMode(b)==="passive"||(bMode(b)==="toggle"&&tg[id]))) continue;
+    for (const k of ["fh","rg"]){ const v=Object.values(b.eff||{}).filter(e=>e&&e.tg===k&&!e.ct).reduce((x,e)=>x+evV(e.v,ctx),0); if (v>0){ pas[k]+=v; out.push({key:`bf.${id}.${k}`,n:`${b.n||"技能"}（${k==="fh"?"快速醫療":"再生"}）`,v,o:b}); } } }
+  for (const k of ["fh","rg"]){ const rest=effOf(t,[k]).reduce((x,e)=>x+e.v,0)-pas[k]; if (rest>0) out.push({key:"x."+k,n:k==="fh"?"其他效果的快速醫療":"其他效果的再生",v:rest,o:{}}); }
+  return out.map((x,i)=>({...x,i})).sort((p,q)=>((q.o.hcPri?1:0)-(p.o.hcPri?1:0))||p.i-q.i); }
+/* 快速醫療／再生：每回合開始，每個來源分開算（不疊加但共同生效）。每點恢復 1 點 B 或 L；A 依來源設定 */
+function fxHealStart(tid,msgs){ const t=S.tokens[tid]; if (!t||!t.cs) return; const L=healSrcs(t); if (!L.length) return;
   const h=hpOf(t); if (h.a>=h.max) return; let {b,l,a}=h; if (!b&&!l&&!a) return;
-  const c=csOf(t), cn=Math.max(0,nz(c.hcN)), pid=c.hcP||"", isWp=pid==="wp", per=c.hcM==="pt", pn=isWp?"意志力":poolNm(c,pid), cur=cn?(isWp?wpCur(t):poolCur(t,pid)):0;
-  if (cn && !per && cur<cn){ msgs.push(`${pn}不足 ${cn}，快速醫療／再生沒有發動`); return; }
-  const cap=cn&&per?Math.floor(cur/cn):Infinity, u={b:0,l:0,a:0}; let n=0;
-  for (let g=H.rg; g>0 && n<cap; g--){ if (a){ a--; u.a++; } else if (l){ l--; u.l++; } else if (b){ b--; u.b++; } else break; n++; }
-  if (H.fh && n<cap){ if (H.fh4 && a){ a--; u.a++; n++; }
-    else for (let g=H.fh; g>0 && n<cap; g--){ if (l){ l--; u.l++; } else if (b){ b--; u.b++; } else break; n++; } }
-  if (!n){ if (cn&&per) msgs.push(`${pn}不足，快速醫療／再生沒有發動`); return; }
-  const cost=cn?(per?cn*n:cn):0, p={b,l,a}; if (cost) Object.assign(p, isWp?{wp:cur-cost}:poolPatch(t,pid,cur-cost));
-  patchCb(tid,p); msgs.push(`${[H.fh?`快速醫療 ${H.fh}`:"",H.rg?`再生 ${H.rg}`:""].filter(Boolean).join("＋")}：恢復 ${fmtD(u)}${cost?`（消耗${pn} ${cost}）`:""}`); }
+  const c=csOf(t), cb=cbOf(t), car={...(cb.hcar||{})}, pen={...(cb.pen||{})}, ctr={...(cb.ctr||{})}, tc={}; let wp=wpCur(t), en=enCur(t), conds=cb.conds;
+  const poolGet=k=>k?(pen[k]!=null?nz(pen[k]):poolCur(t,k)):en;
+  for (const X of L){ if (!b&&!l&&!a) break; const o=X.o||{}, T=o.hcT||"", K=o.hcK||"", cost={b:nz(o.hcB),l:nz(o.hcL),a:nz(o.hcA)}, flat=nz(o.hcF), am=o.hcAm||"", ar=Math.max(1,nz(o.hcAr)||4), lim=T==="pool"||T==="wp";
+    const have=()=>T==="pool"?poolGet(K):T==="wp"?wp:Infinity, cn=T==="pool"?poolNm(c,K):T==="wp"?"意志力":T==="ctr"?(((c.ctr||{})[K]||{}).n||"刻度"):K;
+    const u={b:0,l:0,a:0}; let pts=X.v, due=0, cnt=0, stop=false;
+    const step=g=>{ const need=due+cost[g]+(cnt?0:flat); if (lim&&have()<need){ stop=true; return false; } due=need; cnt++; u[g]++; return true; };
+    if (a>0 && am!=="no"){
+      if (am==="per"){ while (pts>0 && a>0 && step("a")){ a--; pts--; } }
+      else if (am==="ratio"){ let pr=nz(car[X.key])+pts; pts=0; while (pr>=ar && a>0 && step("a")){ a--; pr-=ar; } car[X.key]=a>0?pr:0; tc.car=1; }
+      else if (pts>=4 && step("a")){ a--; pts=0; } }
+    while (pts>0 && !stop){ const g=l?"l":b?"b":""; if (!g || !step(g)) break; if (g==="l") l--; else b--; pts--; }
+    if (!cnt){ if (stop) msgs.push(`${X.n}：${cn}不足，沒有恢復`); continue; }
+    if (due){ if (T==="pool"){ if (K){ pen[K]=poolGet(K)-due; tc.pen=1; } else { en-=due; tc.en=1; } }
+      else if (T==="wp"){ wp-=due; tc.wp=1; }
+      else if (T==="ctr"&&K){ const mx=ctrMax(t,K); ctr[K]=Math.min(mx>0?mx:Infinity, nz(ctr[K])+due); tc.ctr=1; }
+      else if (T==="cond"&&K){ const ex=Object.values(conds||{}).find(x=>x&&x.n===K); conds=condMerge(conds,K,(ex?nz(ex.p):0)+due,0); tc.conds=1; } }
+    msgs.push(`${X.n} ${X.v}：恢復 ${fmtD(u)}${due&&T?`（${T==="ctr"||T==="cond"?"累積":"消耗"}${cn} ${due}）`:""}`); }
+  const p={b,l,a}; if (tc.wp) p.wp=wp; if (tc.en) p.en=en; if (tc.pen) p.pen=pen; if (tc.ctr) p.ctr=ctr; if (tc.conds) p.conds=conds; if (tc.car) p.hcar=car;
+  if (b!==h.b||l!==h.l||a!==h.a||Object.keys(tc).length) patchCb(tid,p); }
+function fxHealCostFields(kf,o,c){ const T=o.hcT||"", am=o.hcAm||"";
+  const kOpt=T==="pool"?fxSel("哪個能量池",kf("hcK"),[["",c.enName||"能量池"],...POOLS(c).map(([id,p])=>[id,p.n||"能量池"])],o.hcK||""):T==="ctr"?fxSel("哪個刻度",kf("hcK"),[["","（選擇）"],...Object.entries(c.ctr||{}).filter(([,x])=>x).map(([id,x])=>[id,x.n||"刻度"])],o.hcK||""):T==="cond"?fxT("不良狀態名稱",kf("hcK"),o.hcK,{ph:"例：劇痛"}):"";
+  return `<div class="fx-grid">${fxSel("恢復惡性（A）",kf("hcAm"),[["","規則：單一來源達 4 點可改恢復 1A"],["per","每 1 點可恢復 1A"],["ratio","每 X 點恢復 1A（跨輪累積）"],["no","不能恢復 A"]],am,{wide:1})}${am==="ratio"?fxN("X（幾點換 1A）",kf("hcAr"),o.hcAr):""}${fxSel("代價",kf("hcT"),Object.entries(HC_T),T)}${kOpt}${T?fxN("每恢復 1B",kf("hcB"),o.hcB)+fxN("每恢復 1L",kf("hcL"),o.hcL)+fxN("每恢復 1A",kf("hcA"),o.hcA)+fxN("每回合固定",kf("hcF"),o.hcF):""}</div><div class="row fx-tight">${fxChk("優先生效（比其他恢復來源先算）",kf("hcPri"),o.hcPri)}</div>`; }
 function fxTurnStart(e){ if (!e||!e.tid) return; const t=S.tokens[e.tid]; if (!t) return; const cb=cbOf(t), p={}, msgs=[];
   const act=cb.act||{}; p.act={sw:!!act.rx,mv:false,st:false,rx:false}; if (act.rx) msgs.push("上一輪用過反射動作：本輪沒有迅捷動作");
   for (const k of ["parry","paLoss","chLoss","ff","awake"]) if (cb[k]) p[k]=null;
@@ -4242,8 +4262,9 @@ function fxSheetHtml(t,who){
   h+=fxCtrSheetHtml(c)+fxTraitHtml(c,t);
   h+=`<h3>防禦裝備</h3><div class="fx-grid">${fxN("盔甲防禦","cs:armor",c.armor)}${fxN("天生防禦","cs:nat",c.nat)}${fxN("偏斜防禦","cs:defl",c.defl)}${fxN("其他防禦","cs:defO",c.defO)}${fxN("格擋武器體積","cs:shield",c.shield)}${fxN("格擋加值","cs:parryB",c.parryB)}${fxSel("格擋用技能","cs:parryS",[["","依格擋方式（肉搏／白刃）"],...skList(c).map(x=>[x[0],x[1]]),...ATTR2()],c.parryS||"")}${fxSel("第二格擋技能","cs:parryS2",[["","（不用）"],...skList(c).map(x=>[x[0],x[1]]),...ATTR2()],c.parryS2||"")}${fxN("其他防禦附加","cs:dbsB",c.dbsB)}${fxN("抵破甲","cs:apR",c.apR)}${fxN("無視高速","cs:hsR",c.hsR)}</div>
     <p class="hint">「格擋武器體積」只填有【格擋】特性的武器或盾，格擋時才加上。設了格擋用技能，戰鬥面板的格擋按鈕會改成「技能名＋格擋」；再設第二格擋技能就會有兩顆可選。</p>`;
-  h+=`<h3>恢復與重骰</h3><div class="fx-grid">${fxN("快速醫療","cs:fh",c.fh)}${fxN("再生","cs:rg",c.rg)}${fxN("恢復代價","cs:hcN",c.hcN)}${fxSel("代價從哪裡扣","cs:hcP",[["",c.enName||"能量池"],["wp","意志力"],...POOLS(c).map(([id,p])=>[id,p.n||"能量池"])],c.hcP||"")}${fxSel("代價計算","cs:hcM",[["turn","有恢復的回合付一次"],["pt","每恢復 1 點付一次"]],c.hcM||"turn")}${fxN("每回合可重骰次數","cs:rrN",c.rrN)}${fxSel("可重骰的攻擊","cs:rrC",[["","所有攻擊"],["melee","近戰"],["ranged","遠程"],["spell","法術"]],c.rrC||"")}</div>
-    <p class="hint">回合開始時自動恢復。快速醫療恢復 B／L（任一來源達 4 點時改為恢復 1 點 A）；再生先恢復最嚴重的傷（含 A）。恢復代價填 0＝免費；代價不夠時不恢復（每點計價時恢復到付得起為止）。重骰：攻擊後結果下面會出現「重骰」按鈕。</p>`;
+  h+=`<h3>恢復與重骰</h3><div class="fx-grid">${fxN("快速醫療","cs:fh",c.fh)}${fxN("再生","cs:rg",c.rg)}${fxN("每回合可重骰次數","cs:rrN",c.rrN)}${fxSel("可重骰的攻擊","cs:rrC",[["","所有攻擊"],["melee","近戰"],["ranged","遠程"],["spell","法術"]],c.rrC||"")}</div>
+    ${nz(c.fh)>0||nz(c.rg)>0?`<p class="hint" style="margin:4px 0 0">角色卡上快速醫療／再生的恢復方式與代價：</p>`+fxHealCostFields(n=>"cs:"+n,c,c):""}
+    <p class="hint">回合開始時自動恢復。每個來源分開算（不疊加但共同生效）：每點恢復 1 點 B 或 L（先 L 後 B），A 照來源設定。再生的算法和快速醫療相同（2.35 規則）。技能給的快速醫療（效果選「快速醫療」）在技能卡上可以設自己的代價，例如每恢復 1L 累積 1 點劇痛、或累積侵蝕率刻度；扣能量或意志時，不夠就停。重骰：攻擊後結果下面會出現「重骰」按鈕。</p>`;
   h+=`<h3>減傷（依結算順序）</h3><div class="fx-grid">${fxN("傷害忽略","cs:ign",c.ign)}${fxN("硬度","cs:hard",c.hard)}${fxN("物理吸收","cs:absP",c.absP)}${fxN("全傷害吸收","cs:absA",c.absA)}${fxN("傷害減免 DR","cs:dr",c.dr)}${fxN("能量抗力","cs:er",c.er)}${fxN("傷害抵消","cs:neg",c.neg)}${fxN("能量易傷 +X","cs:vulX",c.vulX)}</div>
     <div class="row fx-tight">${fxChk("【防彈】","cs:bp",c.bp)}${fxChk("能量易傷（×2）","cs:vul",c.vul)}</div>`;
   h+=`<h3>其他修正與資源</h3><div class="fx-grid">${fxN("生命 +","cs:hpB",c.hpB)}${fxN("意志值 +","cs:wpB",c.wpB)}${fxN("先攻 +","cs:initB",c.initB)}${fxN("速度 +","cs:spdB",c.spdB)}${fxN("基礎防禦 +","cs:baseB",c.baseB)}${fxN("閃避 +","cs:dodgeB",c.dodgeB)}${fxN("洞察 +","cs:insB",c.insB)}${fxN("反射豁免 +","cs:reflB",c.reflB)}${fxN("強韌豁免 +","cs:fortB",c.fortB)}
@@ -4309,6 +4330,7 @@ function fxBuffSheetHtml(c){
     <div class="fx-grid">${fxSel("使用方式",`${P}.mode`,[["cast","施放（選目標、有持續輪數）"],["toggle","開關（點一下開啟／關閉，只對自己）"],["passive","被動常駐（一直生效）"]],bMode(b),{wide:1})}${bMode(b)==="toggle"?fxN(`維持消耗${esc(poolNm(c,b.enP))}／輪`,`${P}.up`,b.up)+fxN(`每次被攻擊消耗${esc(poolNm(c,b.enP))}`,`${P}.hitC`,b.hitC):""}</div>
     ${bMode(b)==="cast"?fxDebuffFields(P,b)+(nz(b.rad)>0||(b._f&&b._f.rad)||b.rad?fxZoneFields(P,b,"buff"):`<p class="hint" style="margin:0">設定範圍半徑後，可以做成持續區域。</p>`):""}
     ${fxRetFields(P,b,c)}
+    ${E.some(([,e])=>e.tg==="fh"||e.tg==="rg")?`<p class="hint" style="margin:6px 0 0">這個技能給的快速醫療／再生：</p>`+fxHealCostFields(n=>`${P}.${n}`,b,c):""}
     <div class="list">${E.map(([eid,e])=>{ const m=tgMode(c,e.tg); return `<div class="item fx-eff">
       <select data-fx="${P}.eff.${eid}.tg" aria-label="加值項目">${TL.map(([v,n])=>`<option value="${v}" ${v===e.tg?"selected":""}>${esc(n)}</option>`).join("")}</select>
       <input type="text" data-fx="${P}.eff.${eid}.v" value="${esc(e.v??"")}" aria-label="數值或公式" placeholder="數值／公式" style="width:78px">
