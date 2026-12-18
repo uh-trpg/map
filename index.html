@@ -4277,7 +4277,7 @@ function panelFight(){
     const t=S.tokens[id];
     return h+`<div class="row"><label>角色</label><select data-fx="ui:viewWho" style="flex:1">${L.map(([i,x])=>`<option value="${i}" ${i===id?"selected":""}>${esc(x.name)}${x.ownerName?`（${esc(x.ownerName)}）`:""}</option>`).join("")}</select></div>
       <p class="hint">觀戰模式：只能看，不能修改。</p><fieldset disabled style="border:0;padding:0;margin:0;min-width:0">${fxStatusCard(t,id)}${fxSheetHtml(t,id)}</fieldset>`; }
-  const subs=[["act","行動"],...(BANDON()?[["band","距離"]]:[]),["sheet","角色卡"],["dice","擲骰"],["log","紀錄"],["mg","管理"]];
+  const _w=fxWho(), subs=[["act","行動"],...(BANDON()?[["band","距離"]]:[]),["sheet",_w&&isVeh(S.tokens[_w])?"載具卡":"角色卡"],["dice","擲骰"],["log","紀錄"],["mg","管理"]];
   if (S.fx.sub==="band" && !BANDON()) S.fx.sub="act";
   let h=bandModeRow()+`<div class="fx-sub" role="tablist">${subs.map(([k,n])=>`<button data-act="fxSub" data-v="${k}" aria-pressed="${S.fx.sub===k}">${n}</button>`).join("")}</div>`;
   h+=fxPendHtml();
@@ -4297,6 +4297,7 @@ function fxStatusCard(t,who){
   const c=ecs(t), d=derive(c), cb=cbOf(t), hp=hpOf(t), st=hpState(hp), wp=wpCur(t), en=enCur(t), act=cb.act||{};
   let h=`<div class="fx-card"><div class="row" style="margin:0"><b style="flex:1">${esc(t.name)}</b><span class="tag-st" style="background:${st.c}">${esc(st.n)}</span></div>`;
   h+=hpBoxes(hp)+`<div class="row fx-tight"><span class="meta num">${hp.ok} 完好・${hp.b}B・${hp.l}L・${hp.a}A／${hp.max}</span></div>`;
+  if (isVeh(t)) return h+`<div class="row fx-tight"><span class="meta">受損</span><button class="btn sm" data-act="fxHp" data-v="+l">+1</button><span class="meta" style="margin-left:6px">修理</span><button class="btn sm" data-act="fxHp" data-v="-l" ${hp.l?"":"disabled"}>−1</button></div>`+`<div class="row fx-tight"><span class="meta" style="min-width:52px">本回合</span>${fxChip("fxAct","迅捷",act.sw,"","sw")}${fxChip("fxAct","移動",act.mv,"","mv")}${fxChip("fxAct","標準",act.st,"","st")}</div></div>`;
   h+=`<div class="row fx-tight"><span class="meta">受傷</span>${["b","l","a"].map(g=>`<button class="btn sm" data-act="fxHp" data-v="+${g}">+${g.toUpperCase()}</button>`).join("")}<span class="meta" style="margin-left:6px">治療</span>${["b","l","a"].map(g=>`<button class="btn sm" data-act="fxHp" data-v="-${g}" ${hp[g]?"":"disabled"}>−${g.toUpperCase()}</button>`).join("")}</div>`;
   h+=`<div class="row fx-tight"><span class="meta" style="min-width:52px">意志力</span><button class="btn sm" data-act="fxWp" data-v="-1">−</button><b class="num">${wp}／${d.wp}</b><button class="btn sm" data-act="fxWp" data-v="1">＋</button>${hp.ok===0&&hp.a<hp.max?`<button class="btn sm gm" data-act="fxAwake" ${cb.awake?"disabled":""}>${cb.awake?"本輪清醒中":"花 1 意志保持清醒"}</button>`:""}</div>`;
   if (d.en) h+=`<div class="row fx-tight"><span class="meta" style="min-width:52px">${esc(c.enName||"能量池")}</span><button class="btn sm" data-act="fxEn" data-v="-1">−</button><b class="num">${en}／${d.en}</b><button class="btn sm" data-act="fxEn" data-v="1">＋</button></div>`;
@@ -4313,6 +4314,7 @@ function parryChips(c,cb){
 }
 function fxActHtml(t,who){
   const c=ecs(t), d=derive(c), cb=cbOf(t), f=S.fx.f;
+  if (isVeh(t)){ const df=defOf(t,{}); return fxStatusCard(t,who)+fxVehActHtml(t,who)+`<h3>防禦</h3><div class="fx-card"><div class="row" style="margin:0"><span class="fx-big num">${df.total}</span><span class="meta">防禦</span><span class="meta" style="margin-left:auto">本輪受擊 ${hitsNow(t)} 次</span>${hitsNow(t)?`<button class="btn sm" data-act="fxHitsReset">歸零</button>`:""}</div><p class="hint">${esc(defTxt(df))}</p><div class="row fx-tight">${fxChip("fxFF","措手不及",cb.ff)}</div></div>`+fxCondHtml(t)+fxBuffActHtml(t,who)+fxAtkHtml(t,who); }
   let h=fxStatusCard(t,who)+fxCtrActHtml(t);
   const def=defOf(t,{});
   h+=`<h3>防禦</h3><div class="fx-card"><div class="row" style="margin:0"><span class="fx-big num">${def.total}</span><span class="meta">防禦${def.bs?`＋${def.bs} 防禦附加成功`:""}</span><span class="meta" style="margin-left:auto">本輪受擊 ${hitsNow(t)} 次</span>${hitsNow(t)?`<button class="btn sm" data-act="fxHitsReset">歸零</button>`:""}</div>
@@ -4320,7 +4322,6 @@ function fxActHtml(t,who){
     <div class="row fx-tight">${fxChip("fxFull",`全力防禦（標準）`,cb.full)}${parryChips(c,cb)}${fxChip("fxFF","措手不及",cb.ff)}</div>
     <p class="hint">格擋是移動動作，持續到你下輪開始；全力防禦維持到你做出其他標準動作。被攻擊時每次都會依序扣格擋→閃避→基礎防禦。</p></div>`;
   h+=fxCondHtml(t);
-  h+=fxVehActHtml(t,who);
   h+=fxBuffActHtml(t,who);
   h+=fxAtkHtml(t,who);
   if (!V3()) h+=fxGlHtml(t);
@@ -4344,13 +4345,13 @@ function fxVehSheetHtml(t,who){ const V=csOf(t).veh||{};
   h+=`<h3>載具</h3><div class="fx-grid">${fxSel("類型","cs:veh.tp",[["light","輕型載具"],["heavy","重型載具"],["mech","戰鬥機器人"]],V.tp||"light")}${fxN("結構值（生命）","cs:veh.hp",V.hp,{ph:"必填"})}${fxN("速度（米）","cs:veh.spd",V.spd)}${fxN("加速度（米）","cs:veh.acc",V.acc)}${fxN("閾值","cs:veh.thr",V.thr,{ph:"0"})}
     ${fxSel("駕駛員","cs:veh.drv",[["","（無人駕駛）"],...ppl.map(([id,x])=>[id,x.name])],V.drv||"",{wide:1})}${D?fxSel("駕駛用的技能","cs:veh.sk",[["","自動找名稱含「駕駛」的技能"],...skList(ecs(D)).map(([k,n])=>[k,n])],V.sk||"",{wide:1}):""}</div>
     ${ppl.length?`<p class="hint" style="margin:4px 0 0">乘員（衝撞時受到載具傷害的一半，駕駛員自動算在內）：</p><div class="row fx-tight">${ppl.filter(([id])=>id!==V.drv).map(([id,x])=>fxChk(esc(x.name),`cs:veh.crew.${id}`,!!(V.crew||{})[id])).join("")}</div>`:""}
-    <p class="hint">下面的欄位這樣填：<b>力量＝出力</b>、<b>敏捷＝機動</b>、<b>天生防禦＝裝甲值</b>、<b>硬度＝硬度</b>。有駕駛員時，載具的攻擊和反射豁免用<b>駕駛員的技能</b>（反射＝機動＋駕駛＋傳奇機動×3）。載具免疫 B、受到的 A 改成 L，低於閾值的傷害無效，L 填滿結構值就摧毀；不擲強韌、意志豁免。</p>`;
+    <p class="hint">有駕駛員時，載具的攻擊和反射豁免用<b>駕駛員的技能</b>（反射＝機動＋駕駛＋傳奇機動×3）。載具免疫 B、受到的 A 改成 L，低於閾值的傷害無效，L 填滿結構值就摧毀；不擲強韌、意志豁免。</p>`;
   return h; }
 function fxVehActHtml(t,who){ if (!isVeh(t)) return ""; const V=csOf(t).veh||{}, cb=cbOf(t), cur=nz(cb.vs), D=drvOf(t), f=S.fx.f||{}, tid=S.fx.tgt&&S.tokens[S.fx.tgt]?S.fx.tgt:"", ds=drvSk(t);
   const targets=Object.entries(S.tokens).filter(([id,x])=>id!==who&&(S.isGM||tokenSeen(x))), crew=vehCrew(t).map(id=>S.tokens[id].name), drv=f.ramDrv!==false;
   return `<h3>載具</h3><div class="fx-card"><div class="row" style="margin:0"><span class="fx-big num">${cur}</span><span class="meta">目前速度（米）${nz(V.spd)?`／最大 ${nz(V.spd)}`:""}${nz(V.acc)?`・加速度 ${nz(V.acc)}`:""}</span></div>
     <div class="row fx-tight">${fxChip("fxVs","加速","","","up")}${fxChip("fxVs","減速","","","dn")}${fxChip("fxVs","停下","","","0")}</div>
-    <p class="hint" style="margin-top:0">駕駛員：${D?`${esc(D.name)}${ds?`（${esc(ds[1])} ${ds[2]}）`:"（找不到駕駛技能，到角色卡選）"}`:"未設定，到「角色卡」最上面選"}${crew.length?`；乘員：${esc(crew.join("、"))}`:""}</p>
+    <p class="hint" style="margin-top:0">駕駛員：${D?`${esc(D.name)}${ds?`（${esc(ds[1])} ${ds[2]}）`:"（找不到駕駛技能，到「載具卡」選）"}`:"未設定，到「載具卡」選"}${crew.length?`；乘員：${esc(crew.join("、"))}`:""}</p>
     <p class="hint" style="margin:8px 0 2px"><b>衝撞／碾壓</b></p>
     <div class="fx-grid">${fxSel("撞誰","ui:tgt",[["","（選擇）"],...targets.map(([id,x])=>[id,x.name+(x.hidden?"（隱藏）":"")])],tid,{wide:1})}${fxSel("方式","f:ramKind",[["hit","撞擊（撞退）"],["crush","碾壓（停在目標上並擒抱）"]],f.ramKind||"hit")}${fxSel("駕駛成功數用來","f:ramUse",[["ram","衝撞：目標反射豁免減 DP"],["avoid","規避：減少傷害"]],f.ramUse||"ram")}</div>
     <div class="row fx-tight">${fxChk("本輪有花移動動作駕駛（擲出力／機動取高＋駕駛）","f:ramDrv",drv&&!!D,{dis:!D})}</div>
@@ -4375,7 +4376,16 @@ function fxRamDo(who){ const V=S.tokens[who], tid=S.fx.tgt, T=tid&&S.tokens[tid]
   const half=Math.floor(vH.fin/2);
   if (half>0) for (const id of [V.cs.veh.drv,...vehCrew(V)].filter(i=>i&&S.tokens[i])){ const h=hurt(id,half); if (Object.keys(h.p).length) patchCb(id,h.p); msg.push(`${S.tokens[id].name}（車內）受到 ${h.txt}`); }
   fxLog(msg.join("；"),null,who); renderPanel(); draw(); }
-function fxSheetHtml(t,who){
+function fxVehFullSheet(t,who){ const c=csOf(t), ec=ecs(t), d=derive(ec), def=defOf(t,{}), lg=k=>{ const n=legN(aV(ec,k)); return n?`（傳奇 ${n}）`:""; };
+  let h=`<div class="fx-card" style="margin-top:0"><div class="row" style="margin:0"><b style="flex:1">載具卡</b>${isLib()?"":`<button class="btn sm" data-act="fxMgSaveLib" data-id="${who}">${t.libId?"更新到我的角色庫":"存到我的角色庫"}</button>`}</div><p class="hint" style="margin:4px 0 0">存到角色庫後，之後在任何房間都能到「管理」→「我的角色庫」直接${S.isGM?"新增":"召喚"}出來，不用重填。</p></div>`;
+  h+=fxVehSheetHtml(t,who);
+  h+=`<h3>載具數值</h3><div class="fx-grid">${fxN("出力"+lg("str"),"cs:attr.str",aV(c,"str"))}${fxN("機動"+lg("dex"),"cs:attr.dex",aV(c,"dex"))}${fxN("裝甲值","cs:nat",c.nat)}${fxN("硬度","cs:hard",c.hard)}${fxN("體積","cs:size",nz(c.size)||5)}${fxN("其他防禦","cs:defO",c.defO)}${fxN("先攻 +","cs:initB",c.initB)}</div>`;
+  h+=`<div class="fx-card fx-stats"><span>結構值 <b>${d.hp}</b></span><span>防禦 <b>${def.total}</b></span><span>反射豁免 <b>${aV(ec,"dex")+drvSkV(t)+3*legN(aV(ec,"dex"))}</b></span><span>先攻 <b>${d.init}</b></span></div>`;
+  h+=`<h3>其他減傷</h3><div class="fx-grid">${fxN("傷害減免 DR","cs:dr",c.dr)}${fxN("能量抗力","cs:er",c.er)}${fxN("傷害抵消","cs:neg",c.neg)}${fxN("傷害忽略","cs:ign",c.ign)}</div><div class="row fx-tight">${fxChk("【防彈】","cs:bp",c.bp)}${fxChk("能量易傷（×2）","cs:vul",c.vul)}</div>`;
+  h+=fxWeapSheetHtml(c,"載具武器");
+  h+=`<h3>危險操作</h3><div class="row"><button class="btn" data-act="fxResetCb">修好並清除戰鬥狀態</button><button class="btn warn" data-act="fxDelCs">刪除載具卡</button></div>`;
+  return h; }
+function fxSheetHtml(t,who){ if (isVeh(t)) return fxVehFullSheet(t,who);
   const c=csOf(t), d=derive(ecs(t)), wl=c.w||{}, wids=Object.keys(wl).sort((p,q)=>nz(wl[p].at)-nz(wl[q].at));
   const ec=ecs(t), lg=k=>{ const n=legN(aV(ec,k)), e=aV(ec,k)-aV(c,k); return (e?`（效果${e>0?"＋":"−"}${Math.abs(e)}）`:"")+(n?`（傳奇 ${n}）`:""); }, sb=k=>{ const n=skBS(sV(c,k)); return n?`（附加 ${n}）`:""; };
   const skx=Object.entries(c.skx||{}).filter(([,v])=>v), sk=S.fx.sk;
@@ -4400,7 +4410,14 @@ function fxSheetHtml(t,who){
     <label><span>能量池名稱</span><input type="text" data-fx="cs:enName" value="${esc(c.enName||"")}" maxlength="10" placeholder="能量池"></label>${fxN("能量池上限","cs:enMax",c.enMax)}${V3()?"":fxN("基因鎖一階熟練","cs:gl1p",c.gl1p)+fxN("基因鎖二階熟練","cs:gl2p",c.gl2p)}</div>
     ${POOLS(c).map(([pid,pl])=>`<div class="fx-grid"><label><span>能量池名稱</span><input type="text" data-fx="cs:pools.${pid}.n" value="${esc(pl.n||"")}" maxlength="10" placeholder="能量池"></label>${fxN("上限",`cs:pools.${pid}.max`,pl.max)}<label><span>&nbsp;</span><button class="btn sm" data-act="fxPoolDel" data-id="${pid}">刪除這個能量池</button></label></div>`).join("")}
     <div class="row fx-tight"><button class="btn sm" data-act="fxPoolAdd">＋ 新增能量池</button><span class="hint">技能和攻擊方式可以選要扣哪一個能量池。</span></div>`;
-  h+=`<h3>武器與攻擊方式</h3>`;
+  h+=fxWeapSheetHtml(c);
+  h+=fxAmSheetHtml(c);
+  h+=fxBuffSheetHtml(c);
+  h+=`
+    <h3>危險操作</h3><div class="row"><button class="btn" data-act="fxResetCb">清除傷勢與戰鬥狀態</button><button class="btn warn" data-act="fxDelCs">刪除角色卡</button></div>`;
+  return h; }
+function fxWeapSheetHtml(c,title){ const wl=c.w||{}, wids=Object.keys(wl).sort((p,q)=>nz(wl[p].at)-nz(wl[q].at)); let h="";
+  h+=`<h3>${title||"武器與攻擊方式"}</h3>`;
   for (const id of wids){ const w=wl[id], k=WK[w.k]||WK.melee;
     h+=`<div class="fx-card"><div class="row" style="margin:0 0 6px"><input type="text" data-fx="w:${id}.n" value="${esc(w.n||"")}" maxlength="20" placeholder="名稱" style="flex:1"><button class="btn sm warn" data-act="fxWDel" data-id="${id}" aria-label="刪除武器">×</button></div><div class="fx-grid">
       ${fxSel("類型",`w:${id}.k`,Object.entries(WK).map(([v,o])=>[v,o.n]),w.k||"melee")}${fxSel("檢定屬性",`w:${id}.a`,[["",`預設（${attrName(k.a)}）`],...ATTRS],w.a||"")}${fxSel("使用技能",`w:${id}.s`,[["",`預設（${skName(k.s,c)}）`],...skList(c).map(x=>[x[0],x[1]]),...ATTR2()],w.s||"")}${fxN(k.spell?"威力值":"武器傷害",`w:${id}.dmg`,w.dmg)}${fxSel("傷害級別",`w:${id}.g`,Object.entries(GRADE),w.g||"l")}
@@ -4411,10 +4428,6 @@ function fxSheetHtml(t,who){
       <p class="hint">${fxWHint(c,w)}</p></div>`; }
   h+=`<div class="row"><button class="btn" data-act="fxWAdd">新增武器／攻擊方式</button></div>
     <p class="hint">法術威力值：D2・DD3・C4・CC5・B6・BB8・A10・AA13・S16。槍械一般高速 5、弩 2、高斯 6、能量武器 8。「額外傷害」是命中後額外造成、不受上限限制的傷害。</p>`;
-  h+=fxAmSheetHtml(c);
-  h+=fxBuffSheetHtml(c);
-  h+=`
-    <h3>危險操作</h3><div class="row"><button class="btn" data-act="fxResetCb">清除傷勢與戰鬥狀態</button><button class="btn warn" data-act="fxDelCs">刪除角色卡</button></div>`;
   return h; }
 function fxWHint(c,w){ const k=WK[w.k]||WK.melee, dmg=nz(w.dmg), ak=w.a||k.a, a=attrName(ak), s=skName(w.s||k.s,c);
   const capF={brawl:`武器＋${s}${ak==="str"?"＋力量":""}`,melee:`武器＋${s}${ak==="str"?"＋力量":""}`,throw:`武器＋${s}＋力量`,throwH:`武器＋${s}＋力量`,bow:`武器×2＋${s}＋需求力量`,gun:`武器×2＋${s}`,cannon:`武器×2＋${s}`,spell:`${a}＋${s}＋威力`}[w.k]||"";
@@ -5045,7 +5058,12 @@ async function mgLoadFromLib(lid,tid){ const src=(S.mg&&S.mg.lib||[]).find(([id]
     if (!await confirmBox(`用角色庫的「${L.name}」覆蓋「${t.name}」？`,"角色卡、外觀、傷勢與狀態都會換成角色庫的版本；位置與認領不變。")) return;
     putToken(tid,{...tokPack(L), x:t.x, y:t.y, ownerId:t.ownerId||null, ownerName:t.ownerName||null, claimable:!!t.claimable, hidden:!!t.hidden, pinHash:t.pinHash||null, libId:lid, at:t.at||Date.now()});
     toast(`已載入「${L.name}」`); }
-  else { if (!S.isGM) return; const [id]=await mgImport([[lid,{...L,ownerId:null,ownerName:null}]],{},{keepOwner:false}); if (id) patchToken(id,{libId:lid}); toast(`已新增「${L.name}」`); }
+  else if (!S.isGM){ if (S.spec){ toast("觀戰中不能召喚"); return; }
+    const mine=Object.values(S.tokens).filter(x=>x.ownerId===S.me), base=mine.find(x=>x.createdBy!==S.me)||mine[0], n=mgClean(L), f=base?(FOOT[base.size]||1):0;
+    const id=uid(), t={...tokPack(n), ownerId:S.me, ownerName:S.myName||null, createdBy:S.me, claimable:false, hidden:false, pinHash:null, libId:lid, at:Date.now()};
+    [t.x,t.y]=snapToken(t, base?base.x+f+0.5:S.cfg.cols/2, base?base.y+f/2:S.cfg.rows/2);
+    putToken(id,t); S.sel=id; S.fx.who=id; toast(`已召喚「${L.name}」`); }
+  else { const [id]=await mgImport([[lid,{...L,ownerId:null,ownerName:null}]],{},{keepOwner:false}); if (id) patchToken(id,{libId:lid}); toast(`已新增「${L.name}」`); }
   renderPanel(); }
 async function mgRoomLoad(){ const code=String((S.mg||{}).code||"").trim().toUpperCase(); if (!/^[A-Z0-9]{4,8}$/.test(code)){ toast("房間代碼是 6 個英數字"); return; }
   if (code===S.room){ toast("這就是目前的房間"); return; }
@@ -5066,7 +5084,7 @@ function mgPanelHtml(){
     h+=`<h3>我的角色庫</h3>`;
     if (!M.lib) h+=`<div class="row"><button class="btn" data-act="fxMgLib">打開角色庫</button><span class="hint">${S.online?"跟著你的 Discord 帳號":"存在這台裝置"}</span></div>`;
     else { if (M.libErr) h+=`<p class="err">${esc(M.libErr)}</p>`;
-      h+=M.lib.length?`<div class="list">`+M.lib.map(([lid,L])=>`<div class="item"><span class="nm">${esc(L.name||"未命名")}</span>${L.cs?"":`<span class="meta">未建卡</span>`}<span style="margin-left:auto;display:flex;gap:4px">${t&&canControl(t)?`<button class="btn sm" data-act="fxMgLoadLib" data-v="${lid}" data-id="${who}">載入到這個棋子</button>`:""}${S.isGM?`<button class="btn sm" data-act="fxMgNewFromLib" data-v="${lid}">新增成棋子</button>`:""}</span></div>`).join("")+`</div>`:`<p class="empty">角色庫是空的。先在上面按「存到我的角色庫」，或從首頁「管理角色」建立。</p>`;
+      h+=M.lib.length?`<div class="list">`+M.lib.map(([lid,L])=>`<div class="item"><span class="nm">${esc(L.name||"未命名")}</span>${L.cs?"":`<span class="meta">未建卡</span>`}<span style="margin-left:auto;display:flex;gap:4px">${t&&canControl(t)?`<button class="btn sm" data-act="fxMgLoadLib" data-v="${lid}" data-id="${who}">載入到這個棋子</button>`:""}${lib?"":`<button class="btn sm" data-act="fxMgNewFromLib" data-v="${lid}">${S.isGM?"新增成棋子":"召喚出來"}</button>`}</span></div>`).join("")+`</div>`:`<p class="empty">角色庫是空的。先在上面按「存到我的角色庫」，或從首頁「管理角色」建立。</p>`;
       h+=`<div class="row"><button class="btn sm" data-act="fxMgLib">重新整理</button></div>`; } }
   if (S.isGM){
     h+=`<h3>${lib?"整批匯出／匯入":"GM：整批匯出／匯入"}</h3><p class="hint">換地圖時，把這裡的棋子存成檔案，到新房間再匯入；換資料庫、換電腦也能用，順便當備份。頭像會一起帶走。</p>
