@@ -26,6 +26,13 @@ export default {
     if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: cors });
     if (req.method !== "POST") return json({ error: "method" }, 405);
     if (!okOrigin) return json({ error: "origin" }, 403);
+    try { return await handle(req, env, json, okOrigin); }
+    catch (e) { return json({ error: "worker: " + String(e && e.message || e).slice(0, 200) }, 500); }
+  },
+};
+
+async function handle(req, env, json, okOrigin) {
+  {
     if (!env.FIREBASE_CLIENT_EMAIL || !env.FIREBASE_PRIVATE_KEY || !env.DISCORD_CLIENT_ID) return json({ error: "server not configured" }, 500);
 
     let body; try { body = await req.json(); } catch { return json({ error: "bad json" }, 400); }
@@ -41,10 +48,12 @@ export default {
     if (!/^\d{5,25}$/.test(String(id || ""))) return json({ error: "no user" }, 401);
 
     const uid = "dc_" + id;
-    const token = await mintCustomToken(env.FIREBASE_CLIENT_EMAIL, env.FIREBASE_PRIVATE_KEY, uid);
+    let token;
+    try { token = await mintCustomToken(env.FIREBASE_CLIENT_EMAIL, env.FIREBASE_PRIVATE_KEY, uid); }
+    catch (e) { return json({ error: "sign: " + String(e && e.message || e).slice(0, 200) }, 500); }
     return json({ token, uid });
-  },
-};
+  }
+}
 
 async function mintCustomToken(email, pem, uid) {
   const now = Math.floor(Date.now() / 1000);
@@ -56,7 +65,11 @@ async function mintCustomToken(email, pem, uid) {
   return head + "." + body + "." + b64url(new Uint8Array(sig));
 }
 function pemToDer(pem) {
-  const b = String(pem).replace(/\\n/g, "\n").replace(/-----[^-]+-----/g, "").replace(/\s+/g, "");
+  let t = String(pem).trim();
+  if (t.startsWith("{")) { try { t = JSON.parse(t).private_key || t; } catch {} }   // 整個 JSON 檔貼進來也可以
+  t = t.replace(/^"+|"+$/g, "").replace(/\\n/g, "\n");                             // 多貼了引號、\n 是字面文字
+  const m = t.match(/-----BEGIN PRIVATE KEY-----([\s\S]*?)-----END PRIVATE KEY-----/);     // 只取金鑰本身，前後多貼的內容都忽略
+  const b = (m ? m[1] : t.replace(/-----[^-]+-----/g, "")).replace(/[^A-Za-z0-9+/=]/g, "");
   const bin = atob(b), out = new Uint8Array(bin.length);
   for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
   return out.buffer;
