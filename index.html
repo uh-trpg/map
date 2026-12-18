@@ -460,7 +460,7 @@ async function memberSync(){
   if (!SECURE() || !S.online || !S.room || legacyRoom()) return; const uid=await authP; if (!uid || uid!==S.me) return;
   const mine=Object.entries(S.tokens||{}).find(([,t])=>t.ownerId===uid), k=mine?mine[0]:"";
   if (k===memberKey) return; memberKey=k;
-  fb.ref(`rooms/${S.room}/members/${uid}`).set(k||null).catch(()=>{});
+  fb.ref(`rooms/${S.room}/members/${uid}`).set(k||null).catch(e=>{ console.warn("成員登記失敗，稍後重試",e); if (memberKey===k){ memberKey="\u0000"; setTimeout(memberSync,2000); } });
 }
 /* 角色庫：有設定主站（SECURE_SITE）就一律存在主資料庫，跨 GM 都讀得到；需要 Discord 登入 */
 let libDb=null, libAuthP=Promise.resolve(null);
@@ -514,12 +514,15 @@ function listen(p, cb){
   if (fb){ const r=fb.ref(p); const h=s=>cb(s.val()); r.on("value", h, e=>{ console.warn(e); toast("讀取失敗：請確認資料庫規則"); }); return ()=>r.off("value",h); }
   const s=local.ref(p).on("value", snap=>cb(snap.val())); return s.off;
 }
-function onWriteError(e){
-  console.warn(e);
-  if (e && /permission/i.test(e.code||e.message||"")) toast("資料庫拒絕寫入：請檢查 Firebase 規則");
+let authUid=null;
+function idBad(){ return SECURE() && S.online && !legacyRoom() && authUid!==S.me; }
+function idWarn(){ toast(DC.get()?"Discord 登入已失效，資料庫認不出你，所有修改都會被拒絕：請重新登入":"資料庫認不出你的身分：請重新整理頁面", DC.get()?{label:"重新登入",fn:()=>DC.login()}:{label:"重新整理",fn:()=>location.reload()}); }
+function onWriteError(e, path){
+  console.warn(e, path||"");
+  if (e && /permission/i.test(e.code||e.message||"")){ if (idBad()) idWarn(); else toast("資料庫拒絕寫入"+(path?`（${String(path).replace(/^rooms\/[^/]+\//,"")}）`:"")+"：請把這段訊息告訴 GM"); }
   else toast("儲存失敗，請檢查網路");
 }
-const w = p => p.catch(onWriteError);
+const w = (p, path) => p.catch(e=>onWriteError(e,path));
 
 /* ============ Discord OAuth2 ============ */
 const DC = (() => {
@@ -600,16 +603,16 @@ const S = {
 let R = ""; // 房間路徑
 
 /* ============ 寫入 ============ */
-function putToken(id, data){ S.tokens[id] = data; w(ref(`${R}/tokens/${id}`).set(data)); visCache.key=null; draw(); }
-function patchToken(id, patch){ if(!S.tokens[id]) return; const n={...S.tokens[id], ...patch}; for(const k in patch) if(patch[k]===null) delete n[k]; S.tokens[id]=n; w(ref(`${R}/tokens/${id}`).update(patch)); visCache.key=null; draw(); }
+function putToken(id, data){ S.tokens[id] = data; w(ref(`${R}/tokens/${id}`).set(data), `tokens/${id}`); visCache.key=null; draw(); }
+function patchToken(id, patch){ if(!S.tokens[id]) return; const n={...S.tokens[id], ...patch}; for(const k in patch) if(patch[k]===null) delete n[k]; S.tokens[id]=n; w(ref(`${R}/tokens/${id}`).update(patch), `tokens/${id}/${Object.keys(patch).join(",")}`); visCache.key=null; draw(); }
 function delToken(id){ delete S.tokens[id]; if (S.sel===id) S.sel=null; w(ref(`${R}/tokens/${id}`).remove()); visCache.key=null; draw(); }
 function putTemplate(id, data){ S.templates[id] = data; w(ref(`${R}/templates/${id}`).set(data)); draw(); }
 function delTemplate(id){ delete S.templates[id]; w(ref(`${R}/templates/${id}`).remove()); draw(); }
 function putArrow(id, data){ S.arrows[id]=data; w(ref(`${R}/arrows/${id}`).set(data)); draw(); }
 function delArrow(id){ delete S.arrows[id]; if (S.selArrow===id) S.selArrow=null; w(ref(`${R}/arrows/${id}`).remove()); draw(); }
 const canDeleteArrow = a => a && (S.isGM || a.ownerId===S.me);
-function patchCfg(patch){ S.cfg = {...S.cfg, ...patch}; visCache.key=null; w(ref(`${R}/cfg`).update(patch)); draw(); }
-function putCombat(c){ S.combat = c; w(ref(`${R}/combat`).set(c)); renderPanel(); updateHud(); draw(); }
+function patchCfg(patch){ S.cfg = {...S.cfg, ...patch}; visCache.key=null; w(ref(`${R}/cfg`).update(patch), "cfg"); draw(); }
+function putCombat(c){ S.combat = c; w(ref(`${R}/combat`).set(c), "combat"); renderPanel(); updateHud(); draw(); }
 function removeFromCombat(tid){
   const c=S.combat, order=c.order||[]; if (!order.some(e=>e.tid===tid)) return;
   const cur=order[c.turn]; const nord=order.filter(e=>e.tid!==tid);
@@ -3107,6 +3110,7 @@ async function claim(id){
   if (!r) return;
   const res=await ref(`${R}/tokens/${id}/ownerId`).transaction(cur=>cur?undefined:S.me).catch(err=>{ onWriteError(err); return null; });
   if (!res || !res.committed){ if(res) toast("剛剛被別人認領了"); return; }
+  memberKey="\u0000"; memberSync();
   const pinHash = r.pin ? await hashStr(`${S.room}:pin:${r.pin}`) : null;
   patchToken(id,{ownerId:S.me, ownerName:S.myName||"玩家", pinHash});
   focusToken(id);
@@ -5299,7 +5303,7 @@ async function boot(){
   status(null);
   if (!meta){ dropRecent(code); renderHome(`找不到房間 ${code}，可能已被刪除`); return; }
   S.meta=meta; S.cfg.title=meta.title||S.cfg.title; applyTitle(); addRecent(code, meta.title);
-  if (SECURE() && !meta.gmHash){ const u=await authP; if (u && !u.startsWith("dc_")) S.me=u; }
+  if (SECURE() && !meta.gmHash){ const u=await authP; authUid=u||null; if (u && !u.startsWith("dc_")) S.me=u; if (authUid!==S.me) setTimeout(idWarn,1200); }
   listen(`${R}/meta`, v=>{ if (v) { S.meta=v; return; } if (S.deleting) return; dropRecent(code); stopMusic(); $("#gate").classList.remove("open"); renderHome(`房間 ${code} 已被 GM 刪除`); });
   subscribeRoom();
   openGate();
