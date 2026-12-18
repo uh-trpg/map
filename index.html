@@ -3248,7 +3248,7 @@ function stackSum(list){
   return {total,by,used,dropped}; }
 function effList(t){ if (!t) return []; const out=[], c=csOf(t), ctx={...c,_cv:cvOf(t)};
   const tg=cbOf(t).tog||{};
-  for (const [id,b] of Object.entries(c.bf||{})) if (b && (bMode(b)==="passive" || (bMode(b)==="toggle" && tg[id]))) for (const e of Object.values(b.eff||{})) if (e&&e.tg) out.push({...e,v:evV(e.v,ctx),grp:b.grp||("p:"+(b.n||id)),src:b.n||"被動"});
+  for (const [id,b] of Object.entries(c.bf||{})) if (b && (bMode(b)==="passive" || (bMode(b)==="toggle" && tg[id])) && (!b.pOnly || cbOf(t).parry)) for (const e of Object.values(b.eff||{})) if (e&&e.tg) out.push({...e,v:evV(e.v,ctx),grp:b.grp||("p:"+(b.n||id)),src:b.n||"被動"});
   for (const [id,b] of Object.entries(cbOf(t).buffs||{})) if (b) for (const e of Object.values(b.eff||{})) if (e&&e.tg) out.push({...e,v:evV(e.v,ctx),grp:b.grp||("b:"+(b.n||id)),src:b.n||"效果"});
   for (const [zid,,Z] of zonesOf(t)) for (const e of Object.values(Z.eff||{})) if (e&&e.tg) out.push({...e,v:evV(e.v,ctx),grp:"z:"+Z.n,src:"區域"+Z.n});
   return out; }
@@ -4322,8 +4322,8 @@ function fxSheetHtml(t,who){
     <span>基礎防禦 <b>${d.base}</b></span><span>閃避 <b>${d.dodge}</b></span><span>洞察 <b>${d.insight}</b></span><span>防禦附加 <b>${d.legBS+nz(c.dbsB)}</b></span>
     <span>${V3()?"意志豁免":"意志檢定"} <b>${d.will}</b></span><span>反射豁免 <b>${d.refl}</b></span><span>強韌豁免 <b>${d.fort}</b></span><span>敏感範圍 <b>${d.sense}</b> 米</span></div>`;
   h+=fxCtrSheetHtml(c)+fxTraitHtml(c,t);
-  h+=`<h3>防禦裝備</h3><div class="fx-grid">${fxN("盔甲防禦","cs:armor",c.armor)}${fxN("天生防禦","cs:nat",c.nat)}${fxN("偏斜防禦","cs:defl",c.defl)}${fxN("其他防禦","cs:defO",c.defO)}${fxN("格擋武器體積","cs:shield",c.shield)}${fxN("格擋加值","cs:parryB",c.parryB)}${fxSel("格擋用技能","cs:parryS",[["","依格擋方式（肉搏／白刃）"],...skList(c).map(x=>[x[0],x[1]]),...ATTR2()],c.parryS||"")}${fxSel("第二格擋技能","cs:parryS2",[["","（不用）"],...skList(c).map(x=>[x[0],x[1]]),...ATTR2()],c.parryS2||"")}${fxN("其他防禦附加","cs:dbsB",c.dbsB)}${fxN("抵破甲","cs:apR",c.apR)}${fxN("無視高速","cs:hsR",c.hsR)}</div>
-    <p class="hint">「格擋武器體積」只填有【格擋】特性的武器或盾，格擋時才加上。設了格擋用技能，戰鬥面板的格擋按鈕會改成「技能名＋格擋」；再設第二格擋技能就會有兩顆可選。</p>`;
+  h+=`<h3>防禦裝備</h3><div class="fx-grid">${fxN("盔甲防禦","cs:armor",c.armor)}${fxN("天生防禦","cs:nat",c.nat)}${fxN("偏斜防禦","cs:defl",c.defl)}${fxN("其他防禦","cs:defO",c.defO)}${fxN(V3()?"格擋時的盾牌防禦":"格擋武器體積","cs:shield",c.shield)}${fxN("格擋加值","cs:parryB",c.parryB)}${fxSel("格擋用技能","cs:parryS",[["","依格擋方式（肉搏／白刃）"],...skList(c).map(x=>[x[0],x[1]]),...ATTR2()],c.parryS||"")}${fxSel("第二格擋技能","cs:parryS2",[["","（不用）"],...skList(c).map(x=>[x[0],x[1]]),...ATTR2()],c.parryS2||"")}${fxN("其他防禦附加","cs:dbsB",c.dbsB)}${fxN("抵破甲","cs:apR",c.apR)}${fxN("無視高速","cs:hsR",c.hsR)}</div>
+    <p class="hint">${V3()?"「格擋時的盾牌防禦」填有【格擋】特性的盾牌寫的「盾牌防禦」（3.26 不看體積），格擋時才加上；白刃技能的格擋防禦會自動算。":"「格擋武器體積」只填有【格擋】特性的武器或盾，格擋時才加上。"}設了格擋用技能，戰鬥面板的格擋按鈕會改成「技能名＋格擋」；再設第二格擋技能就會有兩顆可選。</p>`;
   h+=`<h3>恢復與重骰</h3><div class="fx-grid">${fxN("快速醫療","cs:fh",c.fh)}${fxN("再生","cs:rg",c.rg)}${fxN("意志力用法加值 +","cs:wpU",c.wpU)}${fxN("每回合可重骰次數","cs:rrN",c.rrN)}${fxSel("可重骰的攻擊","cs:rrC",[["","所有攻擊"],["melee","近戰"],["ranged","遠程"],["spell","法術"]],c.rrC||"")}</div>
     ${nz(c.fh)>0||nz(c.rg)>0?`<p class="hint" style="margin:4px 0 0">角色卡上快速醫療／再生的恢復方式與代價：</p>`+fxHealCostFields(n=>"cs:"+n,c,c):""}
     <p class="hint">回合開始時自動恢復。每個來源分開算（不疊加但共同生效）：每點恢復 1 點 B 或 L（先 L 後 B），A 照來源設定。再生的算法和快速醫療相同（2.35 規則）。技能給的快速醫療（效果選「快速醫療」）在技能卡上可以設自己的代價，例如每恢復 1L 累積 1 點劇痛、或累積侵蝕率刻度；扣能量或意志時，不夠就停。重骰：攻擊後結果下面會出現「重骰」按鈕。</p>`;
@@ -4388,6 +4388,7 @@ function fxBuffSheetHtml(c){
       ${fxT("射程（米）",`${P}.rng`,b.rng,{ph:"不限"})}${fxShapeFields(P,b,"單體")}${fxT("持續輪數",`${P}.dur`,b.dur,{ph:"直到解除"})}
       ${fxSel("動作",`${P}.act`,ACTS,b.act||"st")}${fxN("消耗意志",`${P}.wp`,b.wp)}${fxN(`消耗${esc(poolNm(c,b.enP))}`,`${P}.en`,b.en)}${poolSel(c,`${P}.enP`,b.enP)}${fxUseFields(P,b,c,"bf")}
       <label class="wide"><span>強化樹／來源（同來源的同型別加值會疊加，例如 D、C 級同一血統）</span><input type="text" data-fx="${P}.grp" value="${esc(b.grp||"")}" maxlength="20" placeholder="留空：以技能名稱為來源"></label></div>
+    ${bMode(b)!=="cast"?`<div class="row fx-tight">${fxChk("只在格擋時生效（例如盾牌的堡壘、超級防護：設成常駐＋勾這個，選格擋時自動算）",`${P}.pOnly`,b.pOnly)}</div>`:""}
     <div class="row fx-tight">${bMode(b)!=="passive"&&!b.zon?fxChk("可連鎖（別人行動時可以拿來回應）",`${P}.ch`,b.ch):""}</div>
     <div class="fx-grid">${fxSel("使用方式",`${P}.mode`,[["cast","施放（選目標、有持續輪數）"],["toggle","開關（點一下開啟／關閉，只對自己）"],["passive","被動常駐（一直生效）"]],bMode(b),{wide:1})}${bMode(b)==="toggle"?fxN(`維持消耗${esc(poolNm(c,b.enP))}／輪`,`${P}.up`,b.up)+fxN(`每次被攻擊消耗${esc(poolNm(c,b.enP))}`,`${P}.hitC`,b.hitC):""}</div>
     ${bMode(b)==="cast"?fxDebuffFields(P,b)+(nz(b.rad)>0||(b._f&&b._f.rad)||b.rad?fxZoneFields(P,b,"buff"):`<p class="hint" style="margin:0">設定範圍半徑後，可以做成持續區域。</p>`):""}
@@ -4663,7 +4664,7 @@ function openCharProfile(initId){
       <div class="row"><input type="text" id="cpSkN" maxlength="12" placeholder="自訂技能名稱" style="flex:1;min-width:100px"><select id="cpSkCat">${Object.entries(CAT_N).map(([v,n])=>`<option value="${v}">${n}</option>`).join("")}</select><button class="btn" data-cp="skAdd">新增技能</button></div>`;
     } else {
       const wl=c.w||{}, wids=Object.keys(wl).sort((p,q)=>nz(wl[p].at)-nz(wl[q].at));
-      body=`<h3>防禦裝備與資源</h3><div class="fx-grid">${fxN("盔甲防禦","armor",c.armor)}${fxN("天生防禦","nat",c.nat)}${fxN("偏斜防禦","defl",c.defl)}${fxN("格擋武器體積","shield",c.shield)}${fxSel("格擋用技能","parryS",[["","依格擋方式（肉搏／白刃）"],...skList(c).map(x=>[x[0],x[1]]),...ATTR2()],c.parryS||"")}${fxSel("第二格擋技能","parryS2",[["","（不用）"],...skList(c).map(x=>[x[0],x[1]]),...ATTR2()],c.parryS2||"")}${fxN("生命 +","hpB",c.hpB)}${fxN("意志 +","wpB",c.wpB)}
+      body=`<h3>防禦裝備與資源</h3><div class="fx-grid">${fxN("盔甲防禦","armor",c.armor)}${fxN("天生防禦","nat",c.nat)}${fxN("偏斜防禦","defl",c.defl)}${fxN(V3()?"格擋時的盾牌防禦":"格擋武器體積","shield",c.shield)}${fxSel("格擋用技能","parryS",[["","依格擋方式（肉搏／白刃）"],...skList(c).map(x=>[x[0],x[1]]),...ATTR2()],c.parryS||"")}${fxSel("第二格擋技能","parryS2",[["","（不用）"],...skList(c).map(x=>[x[0],x[1]]),...ATTR2()],c.parryS2||"")}${fxN("生命 +","hpB",c.hpB)}${fxN("意志 +","wpB",c.wpB)}
         <label><span>能量池名稱</span><input type="text" data-fx="enName" value="${esc(c.enName||"")}" maxlength="10" placeholder="能量池"></label>${fxN("能量上限","enMax",c.enMax)}${fxN("傷害減免 DR","dr",c.dr)}${fxN("抵破甲","apR",c.apR)}${fxN("快速醫療","fh",c.fh)}${fxN("再生","rg",c.rg)}</div>
       <h3>武器與攻擊方式</h3>`;
       for (const wid of wids){ const w=wl[wid], k=WK[w.k]||WK.melee;
