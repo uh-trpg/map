@@ -1207,7 +1207,7 @@ function drawToken(t,s,hitCells){
   if (t.cs){ const hp=hpOf(t), bw=Math.max(20,Math.round(r*1.75)), bx=Math.round(cx-bw/2), by=cy-r-(t.hidden?17:10);
     if (canSeeStats(t) && hp.max>0){ ctx.fillStyle="#0a0f0f"; ctx.fillRect(bx-1,by-1,bw+2,6); let x=bx;
       for (const [n,c2] of [[hp.ok,"#4fbf6a"],[hp.b,"#e6c35a"],[hp.l,"#e0702e"],[hp.a,"#c01f1f"]]){ if(!n) continue; const ww=bw*n/hp.max; ctx.fillStyle=c2; ctx.fillRect(x,by,ww,4); x+=ww; } }
-    const st=hpState(hp); if (st.k!=="ok"){ ctx.font='700 11px "Noto Sans TC",sans-serif'; const tx=st.k==="dead"?"死亡":"昏迷", tw=Math.round(ctx.measureText(tx).width)+10; ctx.fillStyle=st.k==="dead"?"#4a0d0d":"#8c3214"; ctx.fillRect(Math.round(cx-tw/2),cy-8,tw,16); ctx.strokeStyle="#0b0f0f"; ctx.lineWidth=1; ctx.strokeRect(Math.round(cx-tw/2)+.5,cy-7.5,tw-1,15); ctx.fillStyle="#fff"; ctx.fillText(tx,cx,cy+.5); }
+    const st=hpState(hp); if (st.k!=="ok"){ ctx.font='700 11px "Noto Sans TC",sans-serif'; const tx=st.k==="dead"?"死亡":st.k==="dying"?"瀕死":"昏迷", tw=Math.round(ctx.measureText(tx).width)+10; ctx.fillStyle=st.k==="dead"?"#4a0d0d":"#8c3214"; ctx.fillRect(Math.round(cx-tw/2),cy-8,tw,16); ctx.strokeStyle="#0b0f0f"; ctx.lineWidth=1; ctx.strokeRect(Math.round(cx-tw/2)+.5,cy-7.5,tw-1,15); ctx.fillStyle="#fff"; ctx.fillText(tx,cx,cy+.5); }
     const nc=Object.keys(cbOf(t).conds||{}).length; if (nc && s>=26){ const ux=Math.round(cx+r*.72), uy=Math.round(cy-r*.72); ctx.font='700 10px "Chakra Petch",sans-serif'; ctx.fillStyle="#7b4bc9"; ctx.fillRect(ux-6,uy-6,12,12); ctx.strokeStyle="#0b0f0f"; ctx.lineWidth=1; ctx.strokeRect(ux-6.5,uy-6.5,13,13); ctx.fillStyle="#fff"; ctx.fillText(String(nc),ux,uy+.5); } }
   ctx.globalAlpha=1;
 }
@@ -3347,8 +3347,8 @@ const poolCur=(t,pid)=>{ if (!pid) return enCur(t); const v=(cbOf(t).pen||{})[pi
 const poolPatch=(t,pid,v)=>pid?{pen:{...(cbOf(t).pen||{}),[pid]:v}}:{en:v};
 const poolSel=(c,key,cur)=>POOLS(c).length?fxSel("從哪個能量池",key,[["",c.enName||"能量池"],...POOLS(c).map(([id,p])=>[id,p.n||"能量池"])],cur||""):"";
 const wpUse=t=>{ const c=t?ecs(t):{}; return 3+(V3()?2*legN(aV(c,"pre")):0)+Math.max(0,nz(c.wpU))+(t&&t.cs?effSum(t,"wpU"):0); };
-function hpOf(t){ const d=derive(ecs(t)), cb=cbOf(t), b=nz(cb.b), l=nz(cb.l), a=nz(cb.a); return {max:d.hp,b,l,a,ok:Math.max(0,d.hp-b-l-a),noKO:!!(t&&t.cs&&immOf(t).noKO)}; }
-function hpAdd(h,D){ return {...(V3()?hpAdd326(h,D):hpAdd235(h,D)), noKO:h.noKO}; }
+function hpOf(t){ const d=derive(ecs(t)), cb=cbOf(t), b=nz(cb.b), l=nz(cb.l), a=nz(cb.a); return {max:d.hp,b,l,a,ok:Math.max(0,d.hp-b-l-a),noKO:!!(t&&t.cs&&immOf(t).noKO),noDie:!!(t&&t.cs&&immOf(t).noDie)}; }
+function hpAdd(h,D){ return {...(V3()?hpAdd326(h,D):hpAdd235(h,D)), noKO:h.noKO, noDie:h.noDie}; }
 /* 3.26：先全部加上，總和超過上限時 2B→1L、2L→1A 往下轉換到等於上限 */
 function hpAdd326(h,D){ let {max,b,l,a}=h; b+=nz(D.b); l+=nz(D.l); a+=nz(D.a); let over=0;
   let need=b+l+a-max; if (need>0 && b>0){ const x=Math.min(b,2*need); b-=x; l+=Math.ceil(x/2); need=b+l+a-max; }
@@ -3362,7 +3362,7 @@ function hpAdd235(h,D){ let {max,b,l,a}=h, ok=Math.max(0,max-b-l-a), over=0;
   for (const g of ["b","l","a"]) for (let i=0;i<(D[g]||0);i++) one(g);
   return {max,b,l,a,ok,over}; }
 function hpState(h){
-  if (h.a>=h.max) return {k:"dead",n:"死亡",c:"#5a1414"};
+  if (h.a>=h.max) return h.noDie?{k:"dying",n:"瀕死（滿 A，不會死亡）",c:"#7a1f3d"}:{k:"dead",n:"死亡",c:"#5a1414"};
   const eq=h.b+2*h.l+3*h.a, ko=h.ok===0;
   const desc = eq===0?"毫髮無損" : eq<=h.max?"輕微受傷" : eq<=2*h.max?"中度受傷" : "嚴重受傷";
   if (ko && h.noKO) return {k:"ok",n:desc+"・生命已滿（不會因傷勢昏迷）",c:"#b23a3a",desc};
@@ -3629,9 +3629,9 @@ const CT_TRAITS326={
 const CT_TRAITS_V=()=>V3()?CT_TRAITS326:CT_TRAITS;
 const CTYPES_V=()=>V3()?Object.keys(CT_TRAITS326):CTYPES0;
 function trList(c){ return Object.entries(c.trt||{}).filter(([,x])=>x).sort((p,q)=>nz(p[1].at)-nz(q[1].at)); }
-function immOf(t){ const c=csOf(t), types=Object.keys(c.ct||{}).filter(k=>c.ct[k]), o={noKO:false,types,cond:new Set(),ff:false,tch:false,called:false,ex:"",mh:0,hpX:1,hpW:false,noA:false,natZero:false,up:new Set(),dbl:new Set()};
+function immOf(t){ const c=csOf(t), types=Object.keys(c.ct||{}).filter(k=>c.ct[k]), o={noKO:false,noDie:false,types,cond:new Set(),ff:false,tch:false,called:false,ex:"",mh:0,hpX:1,hpW:false,noA:false,natZero:false,up:new Set(),dbl:new Set()};
   const words=x=>String(x||"").split(/[、,，\s]+/).filter(Boolean);
-  for (const [,x] of trList(c)){ words(x.cond).forEach(w0=>o.cond.add(w0)); if (x.noKO) o.noKO=true; if (x.ff) o.ff=true; if (x.tch) o.tch=true; if (x.called) o.called=true; if (x.noA) o.noA=true; if (x.natZero) o.natZero=true; if (x.hpW) o.hpW=true;
+  for (const [,x] of trList(c)){ words(x.cond).forEach(w0=>o.cond.add(w0)); if (x.noKO) o.noKO=true; if (x.noDie) o.noDie=true; if (x.ff) o.ff=true; if (x.tch) o.tch=true; if (x.called) o.called=true; if (x.noA) o.noA=true; if (x.natZero) o.natZero=true; if (x.hpW) o.hpW=true;
     if (nz(x.hpX)>1) o.hpX=Math.max(o.hpX,nz(x.hpX)); if (nz(x.mh)) o.mh=Math.max(o.mh,nz(x.mh)); if (x.ex==="all"||(x.ex==="89"&&o.ex!=="all")) o.ex=x.ex;
     words(x.up).forEach(w0=>o.up.add(w0)); words(x.dbl).forEach(w0=>o.dbl.add(w0)); }
   if (t&&t.cs){ o.mh+=effSum(t,"imm.mh"); if (effSum(t,"imm.ff")>0) o.ff=true; if (effSum(t,"imm.tch")>0) o.tch=true; }
@@ -3729,7 +3729,7 @@ function fxTraitHtml(c,t){ const types=Object.keys(c.ct||{}).filter(k=>c.ct[k]),
   if (L.length) h+=`<div class="list">`+L.map(([id,x])=>{ const P=`cs:trt.${id}`, auto=[x.ff?"免疫措手不及":"",x.tch?"免疫接觸攻擊":"",x.called?"免疫部位攻擊":"",x.ex?(x.ex==="all"?"免疫所有加骰":"免疫 8、9 加骰"):"",nz(x.mh)?(nz(x.mh)>=99?"免疫多次攻擊減值":`免疫 ${nz(x.mh)} 點多次攻擊減值`):"",nz(x.hpX)>1?`生命 ×${nz(x.hpX)}`:"",x.hpW?"生命＋意志值":"",x.noA?"A 傷改為 L":"",x.natZero?"失去天生防禦":"",x.up?`受${x.up}傷害提升一級`:"",x.dbl?`受${x.dbl}傷害加倍`:""].filter(Boolean);
     return `<div class="item" style="display:block"><div class="row" style="margin:0"><input type="text" data-fx="${P}.n" value="${esc(x.n||"")}" maxlength="60" style="flex:1" aria-label="特性名稱">${x.src?`<span class="meta">${esc(x.src)}</span>`:""}<button class="btn sm warn" data-act="fxTrDel" data-id="${id}" aria-label="刪除特性">×</button></div>
       ${x.cond!=null?`<label class="fld" style="margin:4px 0 0;display:block"><span>免疫的不良狀態（用、分隔；部分字相符就算，例如「毒」包含毒素、中毒）</span><input type="text" data-fx="${P}.cond" value="${esc(x.cond||"")}" maxlength="80" style="width:100%"></label>`:""}
-      ${!x.src?`<div class="row fx-tight">${fxChk("免疫措手不及（反措手）",`${P}.ff`,x.ff)}${fxChk("免疫接觸攻擊",`${P}.tch`,x.tch)+fxChk("不會因傷勢昏迷",`${P}.noKO`,x.noKO)}${fxChk("免疫部位攻擊",`${P}.called`,x.called)}<label class="switch">免疫加骰 <select data-fx="${P}.ex"><option value="">無</option><option value="89" ${x.ex==="89"?"selected":""}>8、9 加骰</option><option value="all" ${x.ex==="all"?"selected":""}>所有加骰</option></select></label><label class="switch">免疫多次攻擊減值 <input type="number" data-fx="${P}.mh" value="${x.mh??""}" placeholder="99＝全部" style="width:80px"></label></div>`:""}
+      ${!x.src?`<div class="row fx-tight">${fxChk("免疫措手不及（反措手）",`${P}.ff`,x.ff)}${fxChk("免疫接觸攻擊",`${P}.tch`,x.tch)+fxChk("不會因傷勢昏迷",`${P}.noKO`,x.noKO)+fxChk("滿 A 不會死亡（瀕死）",`${P}.noDie`,x.noDie)}${fxChk("免疫部位攻擊",`${P}.called`,x.called)}<label class="switch">免疫加骰 <select data-fx="${P}.ex"><option value="">無</option><option value="89" ${x.ex==="89"?"selected":""}>8、9 加骰</option><option value="all" ${x.ex==="all"?"selected":""}>所有加骰</option></select></label><label class="switch">免疫多次攻擊減值 <input type="number" data-fx="${P}.mh" value="${x.mh??""}" placeholder="99＝全部" style="width:80px"></label></div>`:""}
       ${auto.length?`<div class="meta">自動計算：${esc(auto.join("、"))}</div>`:x.note?`<div class="meta">備註（不自動計算）</div>`:""}</div>`; }).join("")+`</div>`;
   h+=`<div class="row"><button class="btn sm" data-act="fxTrAdd">新增自訂特性／免疫</button></div>`;
   if (sum) h+=`<p class="hint">目前免疫：${esc(sum)}</p>`;
@@ -3941,7 +3941,7 @@ function fxApplyDmg(r, D, f){ const T=r.T; let fin={b:0,l:0,a:0}, red=[];
   if (!xfer && tot>0 && !r.area && (r.cat==="melee"||r.cat==="ranged")){ const pct=effMax(T,"rfl",0); if (pct>0){ let n=Math.floor(tot*pct/100); const cap=effMax(T,"rflc",0); if (cap>0) n=Math.min(n,cap); if (n>0) refl=dAlloc(n,fin); } }
   const h0=hpOf(T), h1=hpAdd(h0,fin), st=hpState(h1), notes=[];
   if (!V3() && (fin.l*2>=h0.max || h1.a>h0.a) && (fin.l+fin.a)>0) notes.push("⚡ 符合基因鎖開啟條件");
-  if (h1.a>=h1.max && h0.a<h0.max) notes.push("💀 死亡");
+  if (h1.a>=h1.max && h0.a<h0.max) notes.push(h1.noDie?"瀕死：生命值全部是 A，但有能力撐住不會死亡":"💀 死亡");
   else if (h1.ok===0 && h0.ok>0 && !h1.noKO) notes.push(h1.a>0&&!V3()?"昏迷且每輪惡化（可花 1 意志保持清醒 1 輪）":"昏迷（可花 1 意志保持清醒 1 輪）");
   if (h1.over) notes.push(`溢位 ${h1.over}`);
   return {fin,red,h1,st,notes,xfer,refl}; }
@@ -4024,7 +4024,7 @@ function fxDoAttack(){
       if (!r.area && !hit) core="：未命中";
       else { if (ft>0) it.push("@D"); else it.push(r.cl[0]==="disarm"||r.cl[0]==="sunder"?"不造成傷害":r.area&&!succ?"全部豁免":"無傷害");
         if (hit && r.cl[3]) it.push(r.cl[1]); if (xS) it.push(xS); if (cS) it.push(cS); if (dS) it.push(dS);
-        if (h1&&ft>0){ if (h1.a>=h1.max) it.push("死亡"); else if (Math.max(0,h1.max-h1.b-h1.l-h1.a)===0 && !h1.noKO) it.push("昏迷"); } }
+        if (h1&&ft>0){ if (h1.a>=h1.max) it.push(h1.noDie?"瀕死":"死亡"); else if (Math.max(0,h1.max-h1.b-h1.l-h1.a)===0 && !h1.noKO) it.push("昏迷"); } }
       SH.push({nm, g:core||it.join("、").replace("@D",fmtD(fin)), p:core||it.join("、").replace("@D",see?fmtD(fin):"受傷")}); }
     results.push({hit,roll,nat,dbs:r.dbs,abs:r.abs,succ,cap:r.cap,D,fin:ap0.fin,red:ap0.red,notes:ap0.notes,tname:T.name,see,st:st.desc||st.n,dp:r.dp,area:r.area,sav,res,noDmg:r.cl[0]==="disarm"||r.cl[0]==="sunder"});
   }
@@ -4033,10 +4033,10 @@ function fxDoAttack(){
   if (cost) ap.wp=wpCur(A)-cost; if (nz(M.en)) Object.assign(ap,poolPatch(A,M.enP,poolCur(A,M.enP)-nz(M.en))); if (r1.pa) ap.paLoss=r1.pa; if (r1.ch) ap.chLoss=r1.ch;
   for (const x of retD){ const rr=fxReduce(A,x.D,{dt:x.dt}), h1=hpAdd(hpNow(who),rr.D); addP(who,{b:h1.b,l:h1.l,a:h1.a});
     shX.push(`${x.from}「${x.n}」對 ${A.name} 造成「${[fmtD(rr.D),...(x.ex||[])].join("、")}」`);
-    const m=`「${x.n}」（${x.from}）：${A.name} 受到 ${fmtD(x.D)}${rr.log.length?`（${rr.log.join("、")}）`:""} → 實際 ${fmtD(rr.D)}${h1.a>=h1.max?"，💀 死亡":h1.ok===0?"，昏迷":""}`; logPub.push(m); logGm.push(m); }
+    const m=`「${x.n}」（${x.from}）：${A.name} 受到 ${fmtD(x.D)}${rr.log.length?`（${rr.log.join("、")}）`:""} → 實際 ${fmtD(rr.D)}${h1.a>=h1.max?(h1.noDie?"，瀕死":"，💀 死亡"):h1.ok===0?"，昏迷":""}`; logPub.push(m); logGm.push(m); }
   if (reflD.b+reflD.l+reflD.a>0){ const rr=fxReduce(A,reflD,{dt:r1.w.dt||"phys"}), h1=hpAdd(hpNow(who),rr.D); addP(who,{b:h1.b,l:h1.l,a:h1.a});
     shX.push(`反彈對 ${A.name} 造成「${fmtD(rr.D)}」`);
-    const m=`反彈：${A.name} 受到 ${fmtD(reflD)}${rr.log.length?`（${rr.log.join("、")}）`:""} → 實際 ${fmtD(rr.D)}${h1.a>=h1.max?"，💀 死亡":h1.ok===0?"，昏迷":""}`; logPub.push(m); logGm.push(m); }
+    const m=`反彈：${A.name} 受到 ${fmtD(reflD)}${rr.log.length?`（${rr.log.join("、")}）`:""} → 實際 ${fmtD(rr.D)}${h1.a>=h1.max?(h1.noDie?"，瀕死":"，💀 死亡"):h1.ok===0?"，昏迷":""}`; logPub.push(m); logGm.push(m); }
   { const ctrMsg=fxCtrAfterAtk(A,r1,M,results,ap); if (ctrMsg){ logPub.push(ctrMsg); logGm.push(ctrMsg); } }
   addP(who,ap);
   for (const [id,p] of Object.entries(patches)) patchCb(id,p);
@@ -4154,7 +4154,7 @@ function fxReduce(T, D, w){ const c0=csOf(T), log=[], dt=w.dt||"phys"; D={...D};
 /* 輪轉自動處理 */
 function fxTurnEnd(e){ if (!e||!e.tid) return; fxZoneTick(e.tid,"end"); const t=S.tokens[e.tid]; if (!t||!t.cs||V3()) return; const h=hpOf(t);
   if (h.ok===0 && h.a>0 && h.a<h.max){ const n={b:h.b,l:h.l,a:h.a}; if (n.l>0){ n.l--; n.a++; } else if (n.b>0){ n.b--; n.a++; }
-    patchCb(e.tid,n); fxLog(`${t.name} 傷勢惡化：1 點轉為 A${n.a>=h.max?"，💀 死亡":""}`, null, e.tid); } }
+    patchCb(e.tid,n); fxLog(`${t.name} 傷勢惡化：1 點轉為 A${n.a>=h.max?(h.noDie?"，瀕死":"，💀 死亡"):""}`, null, e.tid); } }
 const HC_T={"":"無代價",pool:"扣能量池",wp:"扣意志力",ctr:"累積刻度",cond:"累積不良狀態點數"};
 /* 恢復來源：角色卡的快速醫療／再生（用角色卡的代價設定）、每個被動或開啟中的技能（用技能自己的代價設定）、其他效果 */
 function healSrcs(t){ const c=csOf(t), tg=cbOf(t).tog||{}, ctx={...c,_cv:cvOf(t)}, out=[], pas={fh:0,rg:0};
@@ -4198,7 +4198,7 @@ function fxTurnStart(e){ if (!e||!e.tid) return; const t=S.tokens[e.tid]; if (!t
   if (cb.gl) p.glR=nz(cb.glR)+1;
   patchCb(e.tid,p);
   if (gone.length) msgs.push(`狀態結束：${gone.join("、")}`);
-  if (t.cs){ const h=hpOf(t); if (h.a>=h.max) msgs.push("已死亡"); else if (h.ok===0 && !h.noKO) msgs.push("昏迷中（可花 1 意志保持清醒 1 輪）");
+  if (t.cs){ const h=hpOf(t); if (h.a>=h.max) msgs.push(h.noDie?"瀕死（滿 A，靠能力撐住）":"已死亡"); else if (h.ok===0 && !h.noKO) msgs.push("昏迷中（可花 1 意志保持清醒 1 輪）");
     if (cb.gl){ const dur=derive(ecs(t)).glDur; if (p.glR>dur) msgs.push(`基因鎖超時 ${p.glR-dur} 輪：每輪 2 點劇痛、每 3 輪 2 點耐力傷害，解除時結算`); } }
   { const c=csOf(t), tg={...(cbOf(t).tog||{})}; let up=0, off=[], ups={};
     for (const id of Object.keys(tg)){ const b=(c.bf||{})[id]; if (!b||bMode(b)!=="toggle"){ delete tg[id]; continue; } up+=nz(b.up); ups[b.enP||""]=(ups[b.enP||""]||0)+nz(b.up); }
