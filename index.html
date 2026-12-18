@@ -5105,7 +5105,7 @@ $("#btnRole").onclick=()=>openGate();
 function gateMineText(){ const mine=Object.values(S.tokens).filter(t=>t.ownerId===S.me); return mine.length?`歡迎回來！你控制：${mine.map(t=>t.name).join("、")}`:"進入後到「認領」挑一個角色。換了手機的話，可以用取回碼拿回棋子。"; }
 function openGate(err){
   const g=$("#gate");
-  const dc=DC.get();
+  const dc=DC.get()||(TESTP?{name:"測試玩家"}:null);
   if (!dc){
     g.innerHTML=`<div class="gate-card"><h2>${esc(S.cfg.title||"戰術地圖")}</h2><p class="hint">房間代碼 <span class="code">${esc(S.room)}</span></p>
     <p class="hint">本房間需要 <b>Discord 登入</b> 才能進入，登入後會自動認出你的角色與資料。</p>
