@@ -270,6 +270,7 @@ input[type=color]{width:40px;height:34px;padding:0;border:1px solid var(--line);
       <div id="moreMenu" role="menu">
         <button class="hbtn" id="btnPreview" aria-pressed="false" hidden>玩家視角</button>
         <button class="hbtn" id="btnInvite" hidden>邀請玩家</button>
+        <button class="hbtn" id="btnTestP" hidden>開測試玩家分頁</button>
         <button class="hbtn" id="btnRole" hidden>切換身分</button>
         <button class="hbtn" id="btnSfx" aria-pressed="true">音效：開</button>
         <button class="hbtn" id="btnTheme">主題：自動</button>
@@ -332,8 +333,11 @@ const $ = s => document.querySelector(s);
 const uid = () => Math.random().toString(36).slice(2,10) + Date.now().toString(36).slice(-4);
 const clamp = (v,a,b) => Math.max(a, Math.min(b, v));
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
-const ls = k => { try { return localStorage.getItem(k); } catch { return null; } };
-const lsSet = (k,v) => { try { v==null ? localStorage.removeItem(k) : localStorage.setItem(k,v); } catch {} };
+/* 測試玩家模式（網址加 as=player）：用獨立的裝置身分與本機資料進房，GM 可在同一個瀏覽器另開分頁當玩家測試 */
+const TESTP = /[?&]as=player(&|$)/.test(location.search);
+const LSK = k => TESTP && k!=="bm-dburl" && k!=="bm-theme" ? "tp:"+k : k;
+const ls = k => { try { return localStorage.getItem(LSK(k)); } catch { return null; } };
+const lsSet = (k,v) => { try { v==null ? localStorage.removeItem(LSK(k)) : localStorage.setItem(LSK(k),v); } catch {} };
 function toast(msg, act){ const t=$("#toast"); t.textContent=msg;
   if (act){ const b=document.createElement("button"); b.textContent=act.label; b.onclick=()=>{ t.style.display="none"; act.fn(); }; t.appendChild(b); }
   t.style.display="block"; clearTimeout(toast._t); toast._t=setTimeout(()=>t.style.display="none", act?7000:2600); }
@@ -430,7 +434,7 @@ function initFirebase(url){
   try {
     const pid=(()=>{ try{ return new URL(url).hostname.split(".")[0].replace(/-default-rtdb$/,""); }catch{ return ""; } })();
     const conf={databaseURL:url}; if (API_KEY){ conf.apiKey=API_KEY; if (pid){ conf.projectId=pid; conf.authDomain=pid+".firebaseapp.com"; } }
-    const app = firebase.apps.length ? firebase.app() : firebase.initializeApp(conf);
+    const app = TESTP ? (firebase.apps.find(a=>a.name==="tester") || firebase.initializeApp(conf,"tester")) : (firebase.apps.length ? firebase.app() : firebase.initializeApp(conf));
     if (API_KEY && AUTH_URL && firebase.auth) authP=dcFirebaseLogin(app.auth(), AUTH_URL, true);
     return app.database();
   }
@@ -466,6 +470,7 @@ async function memberSync(){
 let libDb=null, libAuthP=Promise.resolve(null);
 function libInit(){
   if (libDb || typeof firebase==="undefined") return libDb;
+  if (TESTP && !(fb && DB_URL===SECURE_SITE.db)) return null;
   const H=SECURE_SITE; if (!(H.db && H.apiKey && H.worker && firebase.auth)) return null;
   if (fb && DB_URL===H.db){ libDb=fb; libAuthP=authP; return libDb; }
   try{ const pid=new URL(H.db).hostname.split(".")[0].replace(/-default-rtdb$/,"");
@@ -1610,6 +1615,8 @@ function addToken(){
 /* ============ 面板 ============ */
 $("#floorTag").onclick=()=>{ if (S.isGM) openSheet("map"); else toast(`目前在「${S.cfg.floorName||"1F"}」，由 GM 切換樓層`); };
 $("#btnPanel").onclick=()=>{ $("#sheet").classList.contains("open") ? closeSheet() : openSheet(S.tab); };
+$("#btnTestP").onclick=()=>{ const q=new URLSearchParams(location.search); q.set("room",S.room); if (DB_URL) q.set("db",DB_URL); q.set("as","player"); window.open(location.origin+location.pathname+"?"+q.toString(),"_blank"); toast("已開新分頁：那邊是獨立的測試玩家身分，可以認領角色測試"); };
+if (TESTP){ document.title="【測試玩家】"+document.title; if (!ls("bm-name")) lsSet("bm-name","測試玩家"); if (!S.myName) S.myName=ls("bm-name"); const tg=document.createElement("div"); tg.textContent="測試玩家模式"; tg.style.cssText="position:fixed;left:50%;top:4px;transform:translateX(-50%);z-index:9999;background:#c0392b;color:#fff;font-size:12px;padding:2px 10px;border-radius:999px;pointer-events:none"; document.body.appendChild(tg); }
 $("#btnPreview").onclick=()=>{ S.preview=!S.preview; $("#btnPreview").setAttribute("aria-pressed",S.preview); visCache.key=null; draw(); };
 $("#btnMore").onclick=()=>{ const m=$("#moreMenu"), o=m.classList.toggle("open"); $("#btnMore").setAttribute("aria-expanded",String(o)); };
 $("#moreMenu").addEventListener("click", e=>{ const b=e.target.closest("button"); if(!b || b.id==="btnSfx" || b.id==="btnTheme") return; $("#moreMenu").classList.remove("open"); $("#btnMore").setAttribute("aria-expanded","false"); });
@@ -5071,7 +5078,7 @@ function setRole(){
   else if (S.isGM){ r.className="role gm"; r.textContent="GM"; }
   else { r.className="role pl"; r.textContent="玩家"; }
   $("#btnPreview").hidden=!(S.isGM && S.cfg.fog);
-  $("#btnRole").hidden=!S.online; $("#btnInvite").hidden=!S.online;
+  $("#btnRole").hidden=!S.online; $("#btnInvite").hidden=!S.online; $("#btnTestP").hidden=!(S.online && S.isGM && !TESTP);
 }
 function renderAll(){ renderTools(); renderPanel(); updateHud(); draw(); }
 function roomUrl(code){ const u=new URL(location.href); u.search=""; u.hash=""; if (code) u.searchParams.set("room",code); if (!FIREBASE_DB_URL && DB_URL) u.searchParams.set("db",DB_URL); if (!SITE_SEC() && API_KEY && AUTH_URL){ u.searchParams.set("k",API_KEY); u.searchParams.set("a",AUTH_URL); } return u.toString(); }
