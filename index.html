@@ -444,21 +444,21 @@ async function dcFirebaseLogin(au, url, anon){
     if (cur && cur.isAnonymous) return cur.uid;
     if (cur) await au.signOut().catch(()=>{});
     if (!anon) return null;
-    try{ return (await au.signInAnonymously()).user.uid; }catch(e){ console.warn("裝置身分登入失敗",e); toast("裝置身分登入失敗：請 GM 確認 Firebase 已啟用「匿名」登入"); return null; } }
+    try{ return (await au.signInAnonymously()).user.uid; }catch(e){ console.warn("裝置身分登入失敗",e); errLog("auth","裝置身分登入失敗："+(e&&(e.code||e.message))); toast("裝置身分登入失敗：請 GM 確認 Firebase 已啟用「匿名」登入"); return null; } }
   if (cur && cur.uid==="dc_"+dc.id) return cur.uid;
   const at=(()=>{ try{ const o=JSON.parse(ls("bm-dc-at")||"null"); return o&&o.exp>Date.now()+60000?o.t:null; }catch{ return null; } })();
-  if (!at){ toast("請重新用 Discord 登入一次，才能確認身分"); return null; }
+  if (!at){ errLog("auth","Discord 登入憑證過期或不存在，無法向資料庫證明身分"); toast("請重新用 Discord 登入一次，才能確認身分"); return null; }
   try{
     const r=await fetch(url,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({access_token:at})});
     const j=await r.json().catch(()=>({})); if (!r.ok||!j.token) throw new Error(j.error||("HTTP "+r.status));
     const c=await au.signInWithCustomToken(j.token); return c.user.uid;
-  }catch(e){ console.warn("身分驗證失敗",e); toast("身分驗證失敗：請稍後再試，或重新用 Discord 登入"); return null; }
+  }catch(e){ console.warn("身分驗證失敗",e); errLog("auth","身分驗證失敗："+(e&&(e.message||e.code))); toast("身分驗證失敗：請稍後再試，或重新用 Discord 登入"); return null; }
 }
 /* 房間成員：認領或被分配到棋子的人，登記在 members/<uid>＝棋子 id，資料庫規則據此放行戰鬥寫入 */
 let memberKey="";
 async function memberSync(){
   if (!SECURE() || !S.online || !S.room || legacyRoom()) return; const uid=await authP; if (!uid || uid!==S.me) return;
-  const mine=Object.entries(S.tokens||{}).find(([,t])=>t.ownerId===uid), k=mine?mine[0]:"";
+  const own=Object.entries(S.tokens||{}).filter(([,t])=>t.ownerId===uid), mine=own.find(([,t])=>t.createdBy!==uid)||own[0], k=mine?mine[0]:"";
   if (k===memberKey) return; memberKey=k;
   fb.ref(`rooms/${S.room}/members/${uid}`).set(k||null).catch(e=>{ console.warn("成員登記失敗，稍後重試",e); if (memberKey===k){ memberKey="\u0000"; setTimeout(memberSync,2000); } });
 }
@@ -511,14 +511,25 @@ const local = (() => {
 })();
 const ref = p => fb ? fb.ref(p) : local.ref(p);
 function listen(p, cb){
-  if (fb){ const r=fb.ref(p); const h=s=>cb(s.val()); r.on("value", h, e=>{ console.warn(e); toast("讀取失敗：請確認資料庫規則"); }); return ()=>r.off("value",h); }
+  if (fb){ const r=fb.ref(p); const h=s=>cb(s.val()); r.on("value", h, e=>{ console.warn(e); errLog("read", (e&&(e.code||e.message))||String(e), p); toast("讀取失敗：請確認資料庫規則"); }); return ()=>r.off("value",h); }
   const s=local.ref(p).on("value", snap=>cb(snap.val())); return s.off;
 }
 let authUid=null;
+/* 錯誤紀錄：存在這台裝置，也送到資料庫 errs/<房間>（GM 在「管理」分頁讀） */
+let errN=0; const errSeen={};
+function errLocal(){ try{ return JSON.parse(localStorage.getItem("bm-errs")||"[]"); }catch{ return []; } }
+function errLog(k, m, p){ try{
+  m=String(m||"").slice(0,400); const key=k+"|"+m+"|"+(p||""), now=Date.now(); if (errSeen[key] && now-errSeen[key]<30000) return; errSeen[key]=now; if (++errN>40) return;
+  const e={at:now, k, m, p:p?String(p).slice(0,200):null, me:(typeof S!=="undefined"&&S.me)||null, au:authUid||null, gm:!!(typeof S!=="undefined"&&S.isGM), nm:(typeof S!=="undefined"&&S.myName||"").slice(0,24)||null, on:!!(typeof S!=="undefined"&&S.online), ua:navigator.userAgent.slice(0,160)};
+  try{ const L=errLocal(); L.push({...e, room:(typeof S!=="undefined"&&S.room)||null}); localStorage.setItem("bm-errs", JSON.stringify(L.slice(-50))); }catch{}
+  if (fb && typeof S!=="undefined" && S.online && S.room) fb.ref(`errs/${S.room}`).push(e).catch(()=>{});
+}catch{} }
+window.addEventListener("error", ev=>{ if (!ev || (!ev.error && /^Script error/.test(ev.message||""))) return; const st=ev.error&&ev.error.stack?String(ev.error.stack).split("\n").slice(0,3).join(" | "):""; errLog("js", `${ev.message||""} @${String(ev.filename||"").split("/").pop()}:${ev.lineno||0}:${ev.colno||0}${st?" "+st:""}`); });
+window.addEventListener("unhandledrejection", ev=>{ const r=ev&&ev.reason; errLog("js", "未處理的錯誤："+(r&&(r.stack||r.message||r.code)||String(r)).slice(0,380)); });
 function idBad(){ return SECURE() && S.online && !legacyRoom() && authUid!==S.me; }
-function idWarn(){ toast(DC.get()?"Discord 登入已失效，資料庫認不出你，所有修改都會被拒絕：請重新登入":"資料庫認不出你的身分：請重新整理頁面", DC.get()?{label:"重新登入",fn:()=>DC.login()}:{label:"重新整理",fn:()=>location.reload()}); }
+function idWarn(){ errLog("auth", `畫面身分和資料庫身分不符（${DC.get()?"有 Discord 登入資料":"沒有 Discord"}）`); toast(DC.get()?"Discord 登入已失效，資料庫認不出你，所有修改都會被拒絕：請重新登入":"資料庫認不出你的身分：請重新整理頁面", DC.get()?{label:"重新登入",fn:()=>DC.login()}:{label:"重新整理",fn:()=>location.reload()}); }
 function onWriteError(e, path){
-  console.warn(e, path||"");
+  console.warn(e, path||""); errLog("write", (e&&(e.code||e.message))||String(e), path);
   if (e && /permission/i.test(e.code||e.message||"")){ if (idBad()) idWarn(); else toast("資料庫拒絕寫入"+(path?`（${String(path).replace(/^rooms\/[^/]+\//,"")}）`:"")+"：請把這段訊息告訴 GM"); }
   else toast("儲存失敗，請檢查網路");
 }
@@ -4951,6 +4962,13 @@ function mgPanelHtml(){
       h+=`<h3>從其他房間帶過來</h3><p class="hint">同一個資料庫裡的房間，輸入代碼就能直接複製棋子（不會動到原房間）。</p><div class="row"><input type="text" data-fx="mgc:code" value="${esc(M.code||"")}" maxlength="8" placeholder="舊房間代碼" class="code" style="flex:1;text-transform:uppercase"><button class="btn" data-act="fxMgRoomLoad">讀取</button></div>`;
       if (M.other){ const sel=M.otherSel||{};
         h+=`<div class="list">`+M.other.list.map(([id,x])=>`<label class="item" style="cursor:pointer"><input type="checkbox" data-fx="mgs:${id}" ${sel[id]?"checked":""}><span class="nm">${esc(x.name||"未命名")}</span><span class="meta">${isPCtok(x)?"玩家角色":"NPC／怪物"}${x.cs?"":"・未建卡"}</span></label>`).join("")+`</div><div class="row"><button class="btn gm" data-act="fxMgRoomImport">帶入勾選的 ${Object.values(sel).filter(Boolean).length} 個</button></div>`; } } }
+  { const room=S.isGM&&S.online&&!lib;
+    h+=`<h3>錯誤紀錄</h3><p class="hint">${room?"這個房間所有人遇到的錯誤（資料庫拒絕寫入、程式錯誤、登入失敗）都會記在這裡。":"這台裝置遇到的錯誤。"}出問題時按「複製」，把內容貼給負責維護的人。</p>
+      <div class="row fx-tight" style="flex-wrap:wrap"><button class="btn" data-act="fxMgErr">${M.errs?"重新讀取":"讀取"}</button>${M.errs&&M.errs.length?`<button class="btn" data-act="fxMgErrCopy">複製</button>`:""}${room&&M.errs&&M.errs.length?`<button class="btn warn" data-act="fxMgErrClear">清空房間紀錄</button>`:""}</div>`;
+    if (M.errs){ if (!M.errs.length) h+=`<p class="empty">沒有錯誤紀錄</p>`;
+      else h+=`<div class="list">`+M.errs.slice(0,60).map(e=>{ const bad=e.on&&e.me&&e.au!==e.me&&!e.gm;
+        return `<div class="item" style="display:block;font-size:12px;line-height:1.45"><b>${esc(new Date(e.at||0).toLocaleString("zh-TW",{hour12:false}))}</b>・${esc({write:"寫入被拒",read:"讀取失敗",js:"程式錯誤",auth:"登入"}[e.k]||e.k||"")}・${esc(e.nm||"（未命名）")}${e.gm?"（GM）":""}${e.src==="local"?"・本機":""}
+          <div>${esc(e.m||"")}</div>${e.p?`<div class="meta">位置：${esc(e.p)}</div>`:""}${bad?`<div class="err">畫面身分 ${esc(e.me)} ≠ 資料庫身分 ${esc(e.au||"未登入")}</div>`:""}</div>`; }).join("")+`</div>`; } }
   return h||`<p class="empty">先在地圖上認領一個棋子。</p>`;
 }
 function mgChange(scope,path,v){
@@ -4962,6 +4980,13 @@ function mgChange(scope,path,v){
 async function mgClick(a,id,v){
   if (!/^fxMg/.test(a)) return false;
   if (a==="fxMgLib"){ mgLibLoad(); return true; }
+  if (a==="fxMgErr"){ const local=errLocal().map(e=>({...e,src:"local"})); let room=[];
+    if (S.isGM&&S.online&&fb&&S.room){ try{ const v=(await fb.ref(`errs/${S.room}`).limitToLast(100).once("value")).val()||{}; room=Object.values(v).filter(Boolean); }catch(e){ toast("讀不到房間的錯誤紀錄（資料庫規則可能還沒更新）"); } }
+    const seen=new Set(room.map(e=>e.at+"|"+e.m)); S.mg.errs=[...room,...local.filter(e=>(!e.room||e.room===S.room)&&!seen.has(e.at+"|"+e.m))].sort((x,y)=>(y.at||0)-(x.at||0)); renderPanel(); return true; }
+  if (a==="fxMgErrCopy"){ const txt=(S.mg.errs||[]).slice(0,60).map(e=>`${new Date(e.at||0).toISOString()} [${e.k}] ${e.nm||""}${e.gm?"(GM)":""} me=${e.me||""} au=${e.au||""} ${e.p?"path="+e.p+" ":""}${e.m}${e.ua?" ua="+e.ua:""}`).join("\n");
+    try{ await navigator.clipboard.writeText(`房間 ${S.room||"本機"}\n`+txt); toast("已複製錯誤紀錄"); }catch{ toast("複製失敗：瀏覽器不允許"); } return true; }
+  if (a==="fxMgErrClear"){ if (!S.isGM||!fb||!S.room) return true; if (!await confirmBox("清空這個房間的錯誤紀錄？","只會刪掉紀錄，不影響遊戲資料。")) return true;
+    await fb.ref(`errs/${S.room}`).remove().catch(e=>toast("清空失敗："+(e.code||e.message))); S.mg.errs=errLocal().filter(e=>e.room===S.room).map(e=>({...e,src:"local"})); renderPanel(); return true; }
   if (a==="fxMgSaveLib"){ await mgSaveToLib(id); renderPanel(); return true; }
   if (a==="fxMgLoadLib"){ await mgLoadFromLib(v,id); return true; }
   if (a==="fxMgNewFromLib"){ await mgLoadFromLib(v,null); return true; }

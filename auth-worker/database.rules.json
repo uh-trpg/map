@@ -6,7 +6,7 @@
         ".write": "$room.matches(/^[A-Z0-9]{4,8}$/) && (!data.exists() || !root.child('secrets/'+$room).exists() || (auth != null && root.child('secrets/'+$room).exists() && root.child('gms/'+$room+'/'+auth.uid).val() === root.child('secrets/'+$room).val()))",
         "tokens": {
           "$tid": {
-            ".write": "auth != null && data.child('ownerId').val() === auth.uid && newData.exists() && (newData.child('ownerId').val() === auth.uid || !newData.child('ownerId').exists())",
+            ".write": "auth != null && ((data.child('ownerId').val() === auth.uid && newData.exists() && (newData.child('ownerId').val() === auth.uid || !newData.child('ownerId').exists())) || (!data.exists() && newData.child('ownerId').val() === auth.uid && newData.child('createdBy').val() === auth.uid && root.child('rooms/'+$room+'/members/'+auth.uid).exists()) || (!newData.exists() && data.child('createdBy').val() === auth.uid && data.child('ownerId').val() === auth.uid))",
             "ownerId": {
               ".write": "auth != null && !data.exists() && newData.val() === auth.uid && data.parent().child('claimable').val() === true"
             },
@@ -65,6 +65,16 @@
           ".read": "auth != null && auth.uid === $uid",
           ".write": "auth != null && auth.uid === $uid",
           ".validate": "newData.val() === root.child('secrets/'+$room).val()"
+        }
+      }
+    },
+    "errs": {
+      "$room": {
+        ".read": "auth != null && root.child('gms/'+$room+'/'+auth.uid).exists() && root.child('gms/'+$room+'/'+auth.uid).val() === root.child('secrets/'+$room).val()",
+        ".write": "auth != null && !newData.exists() && root.child('gms/'+$room+'/'+auth.uid).exists() && root.child('gms/'+$room+'/'+auth.uid).val() === root.child('secrets/'+$room).val()",
+        "$eid": {
+          ".write": "$room.matches(/^[A-Z0-9]{4,8}$/) && !data.exists() && newData.exists()",
+          ".validate": "newData.hasChildren(['at','k','m']) && newData.child('m').isString() && newData.child('m').val().length <= 400 && newData.child('k').isString() && newData.child('k').val().length <= 10"
         }
       }
     },
