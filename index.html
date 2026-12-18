@@ -3177,6 +3177,7 @@ function tgList(c){ return [
   ["dr","傷害減免 DR","max"],["er","能量抗力","max"],["absP","物理吸收","max"],["absA","全傷害吸收","max"],["ign","傷害忽略","max"],["neg","傷害抵消","max"],
   ...Object.entries((c&&c.ctr)||{}).filter(([,x])=>x).flatMap(([id,x])=>[[`cg.${id}.hit`,`${x.n||"刻度"}：命中時每目標獲得`,"sum"],[`cg.${id}.hurt`,`${x.n||"刻度"}：每輪第一次被命中時獲得`,"sum"],[`cg.${id}.rs`,`${x.n||"刻度"}：每輪開始時獲得`,"sum"],[`cmax.${id}`,`${x.n||"刻度"}：上限`,"sum"]]),
   ["rfl","反彈：最終傷害的 %（受近戰／遠程攻擊時）","max"],["rflc","反彈上限（點，0＝不限）","max"],["tr","代受傷害：轉給施放者的 %（對隊友施放）","max"],
+  ["atk.ffA","攻擊令目標措手不及（填 1）","sum"],["atk.tch","攻擊為接觸攻擊（填 1）","sum"],["imm.ff","免疫措手不及／反措手（填 1）","sum"],["imm.tch","免疫接觸攻擊（填 1）","sum"],
   ["imm.mh","免疫多次攻擊減值（點）","sum"],["speed","速度（米）","sum"],["init","先攻","sum"],["size","體積","sum"],["hp","生命上限","sum"],["wp","意志值","sum"],["en","能量池上限","sum"],
 ]; }
 const tgMode=(c,tg)=>(tgList(c).find(x=>x[0]===tg)||[,"","dp"])[2];
@@ -3580,7 +3581,7 @@ function immOf(t){ const c=csOf(t), types=Object.keys(c.ct||{}).filter(k=>c.ct[k
   for (const [,x] of trList(c)){ words(x.cond).forEach(w0=>o.cond.add(w0)); if (x.ff) o.ff=true; if (x.tch) o.tch=true; if (x.called) o.called=true; if (x.noA) o.noA=true; if (x.natZero) o.natZero=true; if (x.hpW) o.hpW=true;
     if (nz(x.hpX)>1) o.hpX=Math.max(o.hpX,nz(x.hpX)); if (nz(x.mh)) o.mh=Math.max(o.mh,nz(x.mh)); if (x.ex==="all"||(x.ex==="89"&&o.ex!=="all")) o.ex=x.ex;
     words(x.up).forEach(w0=>o.up.add(w0)); words(x.dbl).forEach(w0=>o.dbl.add(w0)); }
-  if (t&&t.cs) o.mh+=effSum(t,"imm.mh");
+  if (t&&t.cs){ o.mh+=effSum(t,"imm.mh"); if (effSum(t,"imm.ff")>0) o.ff=true; if (effSum(t,"imm.tch")>0) o.tch=true; }
   return o; }
 const immCond=(t,n)=>{ n=String(n||""); for (const x of immOf(t).cond) if (n.includes(x)||x.includes(n)) return x; return null; };
 function condTo(T,n,p,r){ n=String(n).trim().slice(0,16); if (immCond(T,n)) return null; return condMerge(cbOf(T).conds,n,p,r); }
@@ -3813,8 +3814,9 @@ function fxCalc(who, tid, f, o={}){
   const ap=effAdd(A,"ap",w.ap,tct)+mS("ap"); let hs=effAdd(A,"hs",w.hs,tct)+mS("hs");
   if (k.gun && dist<=5 && hs){ hs=0; info.push("5 米內無視高速"); } if (k.gun && cbOf(T).full && hs && !area){ hs=0; info.push("目標全力防禦：無視高速"); }
   const tw=!!(f.twpMap&&f.twpMap[tid])||(mode==="single"&&!!f.twp);
-  const tch=!area&&!!(f.tch||M.tch||w.tch); if (tch&&tIM.tch) info.push("這次是接觸攻擊，但目標免疫接觸攻擊，照常計算盔甲、天生、盾牌");
-  const ffA=!area&&!!(f.ffA||M.ffA||w.ffA); if (ffA) info.push(tIM.ff?"這次攻擊自帶措手不及，但目標有反措手（免疫措手不及），照常防禦":"這次攻擊自帶措手不及：目標失去基礎、閃避、洞察、格擋防禦");
+  const effSrc=tg=>{ const L=effOf(A,[tg],tct).filter(e=>nz(e.v)>0); return L.length?"（"+[...new Set(L.map(e=>e.src))].join("、")+"）":""; }, tchE=effSrc("atk.tch"), ffE=effSrc("atk.ffA");
+  const tch=!area&&!!(f.tch||M.tch||w.tch||tchE); if (tch&&tchE) info.push("接觸攻擊來自"+tchE); if (tch&&tIM.tch) info.push("這次是接觸攻擊，但目標免疫接觸攻擊，照常計算盔甲、天生、盾牌");
+  const ffA=!area&&!!(f.ffA||M.ffA||w.ffA||ffE); if (ffA) info.push((ffE?"措手不及來自"+ffE+"；":"")+(tIM.ff?"這次攻擊自帶措手不及，但目標有反措手（免疫措手不及），照常防禦":"這次攻擊自帶措手不及：目標失去基礎、閃避、洞察、格擋防禦"));
   let isAtk=!(k.spell && w.noDef), def;
   if (area){ isAtk=!!M.roll;
     if (M.roll){ const full=defOf(T,{ap,cover:0,hits:0}); const keep=Object.fromEntries(Object.entries(full.P).filter(([kk])=>!["base","dodge","ins","parry"].includes(kk)));
