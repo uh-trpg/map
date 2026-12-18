@@ -3248,11 +3248,14 @@ function stackSum(list){
   return {total,by,used,dropped}; }
 function effList(t){ if (!t) return []; const out=[], c=csOf(t), ctx={...c,_cv:cvOf(t)};
   const tg=cbOf(t).tog||{};
-  for (const [id,b] of Object.entries(c.bf||{})) if (b && (bMode(b)==="passive" || (bMode(b)==="toggle" && tg[id])) && (!b.pOnly || cbOf(t).parry)) for (const e of Object.values(b.eff||{})) if (e&&e.tg) out.push({...e,v:evV(e.v,ctx),grp:b.grp||("p:"+(b.n||id)),src:b.n||"被動"});
+  for (const [id,b] of Object.entries(c.bf||{})) if (b && (bMode(b)==="passive" || (isTg(b) && tg[id])) && (!b.pOnly || cbOf(t).parry)) for (const e of Object.values(b.eff||{})) if (e&&e.tg) out.push({...e,v:evV(e.v,ctx),grp:b.grp||("p:"+(b.n||id)),src:b.n||"被動"});
   for (const [id,b] of Object.entries(cbOf(t).buffs||{})) if (b) for (const e of Object.values(b.eff||{})) if (e&&e.tg) out.push({...e,v:evV(e.v,ctx),grp:b.grp||("b:"+(b.n||id)),src:b.n||"效果"});
   for (const [zid,,Z] of zonesOf(t)) for (const e of Object.values(Z.eff||{})) if (e&&e.tg) out.push({...e,v:evV(e.v,ctx),grp:"z:"+Z.n,src:"區域"+Z.n});
   return out; }
 const bMode=b=>b.mode||(b.pas?"passive":"cast");
+const isTg=b=>{ const m=bMode(b); return m==="toggle"||m==="next"; };
+const NXC={"":"任何攻擊／施法",melee:"近戰攻擊",ranged:"遠程攻擊",spell:"法術攻擊",mental:"心靈攻擊（精神傷害）"};
+const nxOk=(b,r)=>{ const k=b.nxc||""; return !k||(k==="mental"?(r.w&&r.w.dt)==="mental":r.cat===k); };
 const effOf=(t,tgs,ct)=>{ const set=new Set(tgs); return effList(t).filter(e=>set.has(e.tg)&&(!e.ct||(ct&&ct.includes(e.ct)))); };
 const bonusDP=(t,tgs)=>stackSum(effOf(t,tgs));
 const effSum=(t,tg,ct)=>effOf(t,[tg],ct).reduce((a,e)=>a+e.v,0);
@@ -3649,7 +3652,7 @@ const actFree=(cb,act)=>(ACT_NEED[act||"st"]||["st"]).every(k=>!(cb.act||{})[k])
 function chainAbils(tid){ const t=S.tokens[tid]; if (!t||!t.cs) return []; const c=csOf(t), cb=cbOf(t), ec=ecs(t), out=[], tg=cb.tog||{};
   const afford=o=>(!nz(o.wp)||wpCur(t)>=nz(o.wp))&&(!nz(o.en)||poolCur(t,o.enP)>=nz(o.en));
   for (const [id,b0] of Object.entries(c.bf||{})){ if (!b0||!b0.ch||b0.zon) continue; const m=bMode(b0); if (m==="passive") continue; const b=resolveDef(b0,ec);
-    if (m==="toggle"&&tg[id]) continue; if (!actFree(cb,b.act)||!afford(b)||fxUseErr(t,b0,"b:"+id)) continue; out.push({k:"bf",id,n:b.n||"技能",tg:m==="toggle"?"self":(b.tg||"self"),act:b.act||"st"}); }
+    if ((m==="toggle"||m==="next")&&tg[id]) continue; if (!actFree(cb,b.act)||!afford(b)||fxUseErr(t,b0,"b:"+id)) continue; out.push({k:"bf",id,n:b.n||"技能",tg:m!=="cast"?"self":(b.tg||"self"),act:b.act||"st"}); }
   for (const [id,M0] of Object.entries(c.am||{})){ if (!M0||!M0.ch||(M0.mode||"single")==="area") continue; const M=resolveDef(M0,ec);
     if (!actFree(cb,M.act)||!afford(M)||fxUseErr(t,M0,"m:"+id)) continue; out.push({k:"am",id,n:M.n||"攻擊",tg:"other",act:M.act||"st"}); }
   return out; }
@@ -3693,7 +3696,7 @@ function fxChUse(tid,kv){ const P=S.fxPend, T=S.tokens[tid]; if (!P||!T||!canCon
   const tgt=(S.fx.pt||{})[tid]||fxChDefTgt(P,tid,ab);
   if (ab.k==="am") withFx({who:tid, f:{atk:"m:"+aid}, tgt, atkSel:{[tgt]:true}, center:"", last:S.fx.last}, ()=>fxDoAttack());
   else { const b=csOf(T).bf[aid];
-    if (bMode(b)==="toggle") withFx({who:tid}, ()=>fxClick("fxTog",aid,{dataset:{}}));
+    if (isTg(b)) withFx({who:tid}, ()=>fxClick("fxTog",aid,{dataset:{}}));
     else withFx({who:tid, cast:aid, castSel:{[tgt]:true}}, ()=>fxCastDo(tid,aid)); }
   const cur=S.fxPend&&S.fxPend.id===P.id?S.fxPend:P, r=cur.resp[tid]||{st:"wait"};
   fxPendPut({...cur, resp:{...cur.resp,[tid]:{...r, notes:[...(r.notes||[]), ab.n]}}}); renderPanel(); }
@@ -3965,6 +3968,7 @@ function fxDoAttack(){
   if (r1.tw && wpCur(r1.T)<1){ toast("目標意志力不足"); return; }
   const patches={}, addP=(id,p)=>{ patches[id]={...(patches[id]||{}),...p}; }, hpNow=id=>{ const h=hpOf(S.tokens[id]), q=patches[id]; return q&&q.b!=null?{...h,b:q.b,l:q.l,a:q.a}:h; }; const reflD={b:0,l:0,a:0}, retD=[], retQ=[];
   const results=[], logPub=[], logGm=[]; let areaRoll=null;
+  const nxA=Object.keys(cbOf(A).tog||{}).filter(id=>{ const b=(csOf(A).bf||{})[id]; return b&&bMode(b)==="next"&&nxOk(b,rs[0]); }), nxB=nxA.map(id=>resolveDef(csOf(A).bf[id],ecs(A)));
   const SH=[], shX=[];
   for (const r of rs){ let cS="", dS="", xS=""; const T=r.T, w=r.w, g=gOf(w,T); let roll=null, nat=0, D={b:0,l:0,a:0}, hit=false, succ=0, sav=null, res;
     if (r.area){
@@ -4003,6 +4007,15 @@ function fxDoAttack(){
         else if (cp>0){ const x=Math.min(sc,cp); cp-=x; if (x) why+=`，抵 ${x} 點`; if (cp<=0){ ok=false; why+="，完全抵抗"; } } }
       if (ok){ const cs2=condTo(T,M.bc,cp,nz(M.bcr)); if (cs2){ tp.conds=cs2; res+=`；${M.bc}${cp?` ${cp} 點`:""}${why?`（${why}）`:""}`; cS=`${M.bc}${cp?` ${cp} 點`:""}${nz(M.bcr)?`（${nz(M.bcr)} 回合）`:""}`; } else { res+=`；免疫${M.bc}`; cS=`免疫${M.bc}`; } }
       else { res+=`；${M.bc}：${why}`; cS=why==="免疫"?`免疫${M.bc}`:`抵抗${M.bc}`; } }
+    for (const X of nxB){ if (!X.bc||!String(X.bc).trim()||!(hit||D.b+D.l+D.a>0)) continue; const nm=String(X.bc).trim().slice(0,16); let cp=X.bcpD?ap0.fin.b+ap0.fin.l+ap0.fin.a:nz(X.bcp), why="", ok=true;
+      if (immCond(T,nm)){ ok=false; why="免疫"; }
+      else if (X.sv&&X.sv!=="none"){ const SV=fxSaveRoll(T,X.sv,{sva:X.sva,sva2:X.sva2,cond:nm}), sc=SV.succ; why=`${SV.name} ${SV.dp>0?SV.dp+"DP":"機運骰"} ${diceTxt(SV.roll)} ${sc} 成功`;
+        if (X.svm==="dc"){ if (sc>=nz(X.dc)){ ok=false; why+=`，達 DC ${nz(X.dc)}，抵抗`; } else why+=`，未達 DC ${nz(X.dc)}`; }
+        else if (X.svm==="opp"){ const O=rollPool(evV(X.od,ecs(A)),10); why+=` 對 攻擊方 ${diceTxt(O)} ${O.succ} 成功`; if (sc>=O.succ){ ok=false; why+="，抵抗"; } else why+="，失敗"; }
+        else if (cp>0){ const x=Math.min(sc,cp); cp-=x; if (x) why+=`，抵 ${x} 點`; if (cp<=0){ ok=false; why+="，完全抵抗"; } } }
+      const lab=`「${X.n}」`;
+      if (ok){ tp.conds=condMerge(tp.conds||cbOf(T).conds,nm,cp,nz(X.bcr)); res+=`；${lab}${nm}${cp?` ${cp} 點`:""}${why?`（${why}）`:""}`; cS=(cS?cS+"、":"")+`${nm}${cp?` ${cp} 點`:""}`; }
+      else { res+=`；${lab}${nm}：${why}`; cS=(cS?cS+"、":"")+(why==="免疫"?`免疫${nm}`:`抵抗${nm}`); } }
     if (hit && r.tid!==who){ const hg=fxHurtGain(T); if (hg){ Object.assign(tp,hg.p); res+=hg.msg; } }
     if (hit && nz(M.dot)>0){ dS=`每輪 ${fmtD({b:0,l:0,a:0,[M.dotg||"b"]:nz(M.dot)})}，${nz(M.dotr)||1} 回合`; const dk="d_"+skKey(M.n||"dot").slice(2); tp.dots={...(cbOf(T).dots||{}),[dk]:{n:M.n||"持續傷害",v:nz(M.dot),g:M.dotg||"b",dt:w.dt||"phys",r:nz(M.dotr)||1,src:who}}; res+=`；之後 ${nz(M.dotr)||1} 輪每輪開始受到 ${nz(M.dot)}${(M.dotg||"b").toUpperCase()}`; }
     if (!S.fx.retDepth && r.tid!==who){ const RR=retsOf(T,r.tid), rd=S.combat.round||1, rn={...(cbOf(T).retN||{})}; let used=false;
@@ -4038,10 +4051,11 @@ function fxDoAttack(){
     shX.push(`反彈對 ${A.name} 造成「${fmtD(rr.D)}」`);
     const m=`反彈：${A.name} 受到 ${fmtD(reflD)}${rr.log.length?`（${rr.log.join("、")}）`:""} → 實際 ${fmtD(rr.D)}${h1.a>=h1.max?(h1.noDie?"，瀕死":"，💀 死亡"):h1.ok===0?"，昏迷":""}`; logPub.push(m); logGm.push(m); }
   { const ctrMsg=fxCtrAfterAtk(A,r1,M,results,ap); if (ctrMsg){ logPub.push(ctrMsg); logGm.push(ctrMsg); } }
+  if (nxA.length){ const tg={...(cbOf(A).tog||{})}; nxA.forEach(id=>delete tg[id]); ap.tog=Object.keys(tg).length?tg:null; }
   addP(who,ap);
   for (const [id,p] of Object.entries(patches)) patchCb(id,p);
   const costS=[cost?`意志 ${cost}`:"", nz(M.en)?`${poolNm(csOf(A),M.enP)} ${nz(M.en)}`:""].filter(Boolean).join("、");
-  const head=`${A.name} 以「${(r1.M&&r1.M.n)||r1.w.n||"攻擊"}」${r1.area?`對 ${rs.length} 個目標造成範圍傷害`:`攻擊${rs.length>1?` ${rs.length} 個目標`:""}`}${costS?`（消耗${costS}）`:""}`;
+  const head=`${A.name} 以「${(r1.M&&r1.M.n)||r1.w.n||"攻擊"}」${r1.area?`對 ${rs.length} 個目標造成範圍傷害`:`攻擊${rs.length>1?` ${rs.length} 個目標`:""}`}${costS?`（消耗${costS}）`:""}${nxB.length?`，附加「${nxB.map(x=>x.n).join("」「")}」`:""}`;
   const anyHidden=rs.some(r=>!canSeeStats(r.T));
   const xy=r1.area?fxXY():"";
   const zmsg=(r1.area&&M.zon)?fxZoneMake(who,M,"atk",r1.w):null, zr=zmsg?nz(zoneFrom(M,"atk",r1.w).r):0;
@@ -4201,7 +4215,7 @@ function fxTurnStart(e){ if (!e||!e.tid) return; const t=S.tokens[e.tid]; if (!t
   if (t.cs){ const h=hpOf(t); if (h.a>=h.max) msgs.push(h.noDie?"瀕死（滿 A，靠能力撐住）":"已死亡"); else if (h.ok===0 && !h.noKO) msgs.push("昏迷中（可花 1 意志保持清醒 1 輪）");
     if (cb.gl){ const dur=derive(ecs(t)).glDur; if (p.glR>dur) msgs.push(`基因鎖超時 ${p.glR-dur} 輪：每輪 2 點劇痛、每 3 輪 2 點耐力傷害，解除時結算`); } }
   { const c=csOf(t), tg={...(cbOf(t).tog||{})}; let up=0, off=[], ups={};
-    for (const id of Object.keys(tg)){ const b=(c.bf||{})[id]; if (!b||bMode(b)!=="toggle"){ delete tg[id]; continue; } up+=nz(b.up); ups[b.enP||""]=(ups[b.enP||""]||0)+nz(b.up); }
+    for (const id of Object.keys(tg)){ const b=(c.bf||{})[id]; if (!b||!isTg(b)){ delete tg[id]; continue; } if (bMode(b)!=="toggle") continue; up+=nz(b.up); ups[b.enP||""]=(ups[b.enP||""]||0)+nz(b.up); }
     if (up){ const pp={}; let ch=false;
       for (const [pid,need] of Object.entries(ups)){ if (!need) continue; const cur=poolCur(t,pid);
         if (cur>=need){ if (pid) pp.pen={...(cbOf(t).pen||{}),...(pp.pen||{}),[pid]:cur-need}; else pp.en=cur-need; msgs.push(`維持開關能力消耗${poolNm(c,pid)} ${need}`); }
@@ -4390,7 +4404,8 @@ function fxBuffSheetHtml(c){
       <label class="wide"><span>強化樹／來源（同來源的同型別加值會疊加，例如 D、C 級同一血統）</span><input type="text" data-fx="${P}.grp" value="${esc(b.grp||"")}" maxlength="20" placeholder="留空：以技能名稱為來源"></label></div>
     ${bMode(b)!=="cast"?`<div class="row fx-tight">${fxChk("只在格擋時生效（例如盾牌的堡壘、超級防護：設成常駐＋勾這個，選格擋時自動算）",`${P}.pOnly`,b.pOnly)}</div>`:""}
     <div class="row fx-tight">${bMode(b)!=="passive"&&!b.zon?fxChk("可連鎖（別人行動時可以拿來回應）",`${P}.ch`,b.ch):""}</div>
-    <div class="fx-grid">${fxSel("使用方式",`${P}.mode`,[["cast","施放（選目標、有持續輪數）"],["toggle","開關（點一下開啟／關閉，只對自己）"],["passive","被動常駐（一直生效）"]],bMode(b),{wide:1})}${bMode(b)==="toggle"?fxN(`維持消耗${esc(poolNm(c,b.enP))}／輪`,`${P}.up`,b.up)+fxN(`每次被攻擊消耗${esc(poolNm(c,b.enP))}`,`${P}.hitC`,b.hitC):""}</div>
+    <div class="fx-grid">${fxSel("使用方式",`${P}.mode`,[["cast","施放（選目標、有持續輪數）"],["toggle","開關（點一下開啟／關閉，只對自己）"],["passive","被動常駐（一直生效）"],["next","附加在下一次攻擊／施法（用完就消失）"]],bMode(b),{wide:1})}${bMode(b)==="next"?fxSel("附加在哪種攻擊",`${P}.nxc`,Object.entries(NXC),b.nxc||""):""}${bMode(b)==="toggle"?fxN(`維持消耗${esc(poolNm(c,b.enP))}／輪`,`${P}.up`,b.up)+fxN(`每次被攻擊消耗${esc(poolNm(c,b.enP))}`,`${P}.hitC`,b.hitC):""}</div>
+    ${bMode(b)==="next"?fxDebuffFields(P,b,true)+`<p class="hint" style="margin:0">附加型：在「行動」頁先點一下準備（付消耗），下一次符合的攻擊命中時附加上面的不良狀態，上面的加值也只算這一次。擲完不論命中與否都會用掉。</p>`:""}
     ${bMode(b)==="cast"?fxDebuffFields(P,b)+(nz(b.rad)>0||(b._f&&b._f.rad)||b.rad?fxZoneFields(P,b,"buff"):`<p class="hint" style="margin:0">設定範圍半徑後，可以做成持續區域。</p>`):""}
     ${fxRetFields(P,b,c)}
     ${E.some(([,e])=>e.tg==="fh"||e.tg==="rg")?`<p class="hint" style="margin:6px 0 0">這個技能給的快速醫療／再生：</p>`+fxHealCostFields(n=>`${P}.${n}`,b,c):""}
@@ -4404,10 +4419,11 @@ function fxBuffSheetHtml(c){
     <label class="fld" style="margin:4px 0 0"><span>說明（其他無法自動化的效果）</span><input type="text" data-fx="${P}.note" value="${esc(b.note||"")}" maxlength="40" style="width:100%"></label></div>`; }
   return h+`<div class="row"><button class="btn" data-act="fxBAdd">新增 BUFF／技能</button></div>`; }
 function fxBuffActHtml(t,who){
-  const c=csOf(t), ec=ecs(t), bl=Object.fromEntries(Object.entries(c.bf||{}).map(([k,v])=>[k,resolveDef(v,ec)])), all=Object.keys(bl).filter(i=>bl[i]).sort((p,q)=>nz(bl[p].at)-nz(bl[q].at)), ids=all.filter(i=>bMode(bl[i])==="cast"), togs=all.filter(i=>bMode(bl[i])==="toggle"), tg=cbOf(t).tog||{};
+  const c=csOf(t), ec=ecs(t), bl=Object.fromEntries(Object.entries(c.bf||{}).map(([k,v])=>[k,resolveDef(v,ec)])), all=Object.keys(bl).filter(i=>bl[i]).sort((p,q)=>nz(bl[p].at)-nz(bl[q].at)), ids=all.filter(i=>bMode(bl[i])==="cast"), togs=all.filter(i=>bMode(bl[i])==="toggle"), nxs=all.filter(i=>bMode(bl[i])==="next"), tg=cbOf(t).tog||{};
   let h=`<h3>BUFF／技能</h3>`;
   if (togs.length) h+=`<div class="row fx-tight">${togs.map(i=>fxChip("fxTog",esc(bl[i].n||"未命名")+(tg[i]?" ✓":""),!!tg[i],i)).join("")}</div><p class="hint" style="margin-top:0">開關型能力：點一下開啟、再點一下關閉，加值會自動算進去。</p>`;
-  if (!ids.length && !togs.length) h+=`<p class="empty" style="padding:4px 0">還沒有技能。到「角色卡」最下面新增。</p>`;
+  if (nxs.length) h+=`<div class="row fx-tight">${nxs.map(i=>fxChip("fxTog",esc(bl[i].n||"未命名")+(tg[i]?" ✓ 準備好":""),!!tg[i],i)).join("")}</div><p class="hint" style="margin-top:0">附加型能力：點一下先付消耗、準備好，下一次符合的攻擊會自動附加，用完就消失。再點一下可以取消（不退還消耗）。</p>`;
+  if (!ids.length && !togs.length && !nxs.length) h+=`<p class="empty" style="padding:4px 0">還沒有技能。到「角色卡」最下面新增。</p>`;
   for (const id of ids){ const b=bl[id], on=S.fx.cast===id;
     h+=`<div class="fx-card"><div class="row" style="margin:0"><b style="flex:1">${esc(b.n||"未命名")}${b.tier?` <span class="meta">${esc(b.tier)}</span>`:""}</b><button class="btn sm ${on?"":"primary"}" data-act="fxCast" data-id="${id}">${on?"取消":"施放"}</button></div>
       <p class="hint">${esc(buffSummary(b,c))}${b._err?`<br><span class="err">公式無法計算：${esc(b._err.join("、"))}</span>`:""}${b.note?`<br>${esc(b.note)}`:""}</p>${on?fxCastPicker(t,who,b,id):""}</div>`; }
@@ -4423,12 +4439,12 @@ function fxCastPicker(t,who,b,id){
   h+=`<div class="list">`+cands.map(([tid,x])=>{ const dd=tid===who?0:fxDistAny(who,tid), out=nz(b.rng)>0&&dd>nz(b.rng); return `<label class="item" style="cursor:pointer"><input type="checkbox" data-fx="cast:${tid}" ${sel[tid]?"checked":""}><span class="nm">${esc(x.name)}${tid===who?"（自己）":""}</span><span class="meta" ${out?'style="color:var(--danger)"':""}>${dd} 米${out?"・超出射程":""}</span></label>`; }).join("")+`</div>`;
   return h+`<div class="row fx-tight"><span class="meta">已選 ${n}${cnt?`／${cnt}`:""}</span><button class="btn gm" data-act="fxCastGo" data-id="${id}" ${n?"":"disabled"} style="margin-left:auto">確認施放</button></div></div>`; }
 function fxActiveBuffs(t,who){
-  const c=csOf(t), tg=cbOf(t).tog||{}, act=Object.entries(cbOf(t).buffs||{}).filter(([,b])=>b), pas=Object.entries(c.bf||{}).filter(([id,b])=>b&&(bMode(b)==="passive"||(bMode(b)==="toggle"&&tg[id])));
+  const c=csOf(t), tg=cbOf(t).tog||{}, act=Object.entries(cbOf(t).buffs||{}).filter(([,b])=>b), pas=Object.entries(c.bf||{}).filter(([id,b])=>b&&(bMode(b)==="passive"||(isTg(b)&&tg[id])));
   let h=`<h4 class="fx-h4">身上的效果</h4>`;
   const zin=zonesOf(t).filter(([,,Z])=>Object.values(Z.eff||{}).some(e=>e&&e.tg));
   if (!act.length && !pas.length && !zin.length) return h+`<p class="empty" style="padding:2px 0">沒有。</p>`;
   if (zin.length) h+=`<div class="list">`+zin.map(([,,Z])=>`<div class="item" style="display:block"><b>區域「${esc(Z.n)}」</b> <span class="meta">${esc(Z.srcN||"")}・在範圍內</span><div class="meta">${esc(Object.values(Z.eff||{}).filter(Boolean).map(e=>effTxt(c,e)).join("、"))}</div></div>`).join("")+`</div>`;
-  h+=`<div class="list">`+pas.map(([,b])=>`<div class="item" style="display:block"><b>${esc(b.n||"被動")}</b> <span class="meta">${bMode(b)==="toggle"?"開啟中":"常駐"}</span><div class="meta">${esc(Object.values(b.eff||{}).filter(Boolean).map(e=>effTxt(c,e)).join("、"))}</div></div>`).join("")
+  h+=`<div class="list">`+pas.map(([,b])=>`<div class="item" style="display:block"><b>${esc(b.n||"被動")}</b> <span class="meta">${bMode(b)==="next"?"準備好，下一次攻擊附加":bMode(b)==="toggle"?"開啟中":"常駐"}</span><div class="meta">${esc(Object.values(b.eff||{}).filter(Boolean).map(e=>effTxt(c,e)).join("、"))}</div></div>`).join("")
     +act.map(([k,b])=>`<div class="item" style="display:block"><div class="row" style="margin:0"><b style="flex:1">${esc(b.n)}${b.tier?` <span class="meta">${esc(b.tier)}</span>`:""}</b><span class="meta">${esc(b.srcN||"")}・${nz(b.r)?`剩 ${nz(b.r)} 輪`:"持續"}</span><button class="btn sm warn" data-act="fxBRm" data-id="${esc(k)}" aria-label="移除效果">×</button></div><div class="meta">${esc(Object.values(b.eff||{}).filter(Boolean).map(e=>effTxt(c,e)).join("、"))}</div></div>`).join("")+`</div>`;
   const tgs=[...new Set(effList(t).map(e=>e.tg))];
   if (tgs.length) h+=`<h4 class="fx-h4">加值合計</h4><div class="fx-card fx-sum">`+tgs.map(tg=>{ const m=tgMode(c,tg), E=effOf(t,[tg]);
@@ -4554,10 +4570,11 @@ async function fxClick(a, id, b){
   if (a==="fxCtrInc"){ const nv=clamp(nz((cb.ctr||{})[id])+nz(v),0,ctrMax(t,id)); patchCb(who,{ctr:{...(cb.ctr||{}),[id]:nv}}); renderPanel(); return; }
   if (a==="fxCdClr"){ patchCb(who,{cd:null}); renderPanel(); return; }
   if (a==="fxTog"){ const b=(c.bf||{})[id]; if (!b) return; const tg={...(cb.tog||{})};
-    if (tg[id]){ delete tg[id]; patchCb(who,{tog:Object.keys(tg).length?tg:null}); fxLog(`${t.name} 關閉「${b.n}」`,null,who); renderPanel(); draw(); return; }
+    if (tg[id]){ delete tg[id]; patchCb(who,{tog:Object.keys(tg).length?tg:null}); fxLog(`${t.name} ${bMode(b)==="next"?"取消":"關閉"}「${b.n}」`,null,who); renderPanel(); draw(); return; }
     if (nz(b.wp) && wpCur(t)<nz(b.wp)){ toast("意志力不足"); return; } if (nz(b.en) && poolCur(t,b.enP)<nz(b.en)){ toast(`${poolNm(c,b.enP)}不足`); return; }
     const tg2={...tg}, offN=[]; if (b.xg) for (const k of Object.keys(tg2)){ const o=(c.bf||{})[k]; if (k!==id&&o&&o.xg===b.xg){ delete tg2[k]; offN.push(o.n); } } const p={tog:{...tg2,[id]:true}}; if (nz(b.wp)) p.wp=wpCur(t)-nz(b.wp); if (nz(b.en)) Object.assign(p,poolPatch(t,b.enP,poolCur(t,b.enP)-nz(b.en)));
     const am={sw:{sw:true},mv:{mv:true},st:{st:true},fr:{mv:true,st:true},ft:{sw:true,mv:true,st:true},rx:{rx:true}}[b.act||"st"]; if (am) p.act={...(cb.act||{}),...am};
+    if (bMode(b)==="next"){ patchCb(who,p); fxLog(`${t.name} 準備「${b.n}」：下一次${NXC[b.nxc||""]}時附加${b.bc?`（${b.bc}${nz(b.bcp)?` ${b.bcp} 點`:""}）`:""}${(nz(b.wp)||nz(b.en))?`，消耗${[nz(b.wp)?`意志 ${nz(b.wp)}`:"",nz(b.en)?`${poolNm(c,b.enP)} ${nz(b.en)}`:""].filter(Boolean).join("、")}`:""}`,null,who); renderPanel(); draw(); return; }
     patchCb(who,p); fxLog(`${t.name} 開啟「${b.n}」${offN.length?`（關閉 ${offN.join("、")}）`:""}：${Object.values(b.eff||{}).filter(Boolean).map(e=>effTxt(c,e)).join("、")}`,null,who); renderPanel(); draw(); return; }
   if (a==="fxCast"){ S.fx.cast=S.fx.cast===id?null:id; S.fx.castSel={}; S.fx.center=""; renderPanel(); return; }
   if (a==="fxCastGo"){ if (S.cfg.fxTac) fxDeclare("cast",id); else fxCastDo(who,id); return; }
