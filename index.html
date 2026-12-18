@@ -3358,7 +3358,7 @@ function tokDist(a,b){ const fa=FOOT[a.size]||1, fb=FOOT[b.size]||1;
 /* 防禦 */
 function defOf(t, o={}){
   const c=ecs(t), d=derive(c), cb=cbOf(t), notes=[];
-  const IM=immOf(t), ff=(!!cb.ff || hasCond(t,"措手不及")) && !IM.ff;
+  const IM=immOf(t), ff=(!!cb.ff || hasCond(t,"措手不及") || !!o.ffA) && !IM.ff;
   const legD=legN(aV(c,"dex")), legP=legN(aV(c,"per")), E=effOf(t,["def"]);
   let base=Math.max(0, Math.min(aV(c,"dex"),aV(c,"per"))+(V3()?legD+legP:0)+nz(c.baseB)-nz(cb.paLoss)-nz(cb.chLoss)+stackSum(E.filter(e=>e.ty==="基礎防禦")).total);
   const I=[], add=(ty,v,src,st)=>{ if (nz(v)) I.push({ty,v:nz(v),src,grp:"卡:"+src,st}); };
@@ -3373,13 +3373,14 @@ function defOf(t, o={}){
   let dodge=g("閃避"), ins=g("洞察"), parry=g("格擋"), shield=g("盾牌"), armor=g("盔甲"), nat=g("天生");
   const P={}; let oth=0; for (const [ty,v] of Object.entries(by)) if (!["閃避","洞察","格擋","盾牌","盔甲","天生"].includes(ty)){ P["t:"+ty]=v; oth+=v; }
   if (r.dropped.length) notes.push("同型別不疊加："+r.dropped.map(e=>`${e.src}${e.ty}${e.v>0?"＋":""}${e.v}`).join("、"));
-  if (ff){ base=0; dodge=0; ins=0; parry=0; notes.push("措手不及"); }
+  if (ff){ base=0; dodge=0; ins=0; parry=0; notes.push(o.ffA&&!cb.ff&&!hasCond(t,"措手不及")?"攻擊令目標措手不及":"措手不及"); }
   const eat=n=>{ let x=Math.min(parry,n); parry-=x; n-=x; x=Math.min(dodge,n); dodge-=x; n-=x; x=Math.min(base,n); base-=x; };
   const mh0=Math.max(0,(o.hits!=null?o.hits:hitsNow(t))+nz(o.mhB)), mh=Math.max(0,mh0-IM.mh); if (mh){ eat(mh); notes.push(`多次攻擊減值 ${mh}${nz(o.mhB)?`（含招式 ${nz(o.mhB)>0?"＋":""}${nz(o.mhB)}）`:""}`); } if (mh0&&mh<mh0) notes.push(IM.mh>=99?"免疫多次攻擊減值":`免疫 ${Math.min(mh0,IM.mh)} 點多次攻擊減值`);
   if (o.hs>0){ eat(o.hs); notes.push(`高速 ${o.hs}`); }
   if (nz(cb.paLoss)>0 && base<=0){ dodge=0; ins=0; parry=0; notes.push("全力一擊後基礎防禦歸零"); }
   let ap=nz(o.ap);
   if (o.mental){ armor=0; nat=0; shield=0; }
+  if (o.tch && !IM.tch){ armor=0; nat=0; shield=0; notes.push("接觸攻擊：無視盔甲、天生、盾牌防禦"); }
   let x=Math.min(shield,ap); shield-=x; ap-=x; x=Math.min(armor,ap); armor-=x; ap-=x; x=Math.min(nat,ap); nat-=x;
   if (nz(o.ap)) notes.push(`破甲 ${nz(o.ap)}`);
   Object.assign(P,{base,dodge,ins,parry,shield,armor,nat});
@@ -3574,9 +3575,9 @@ const CT_TRAITS326={
 const CT_TRAITS_V=()=>V3()?CT_TRAITS326:CT_TRAITS;
 const CTYPES_V=()=>V3()?Object.keys(CT_TRAITS326):CTYPES0;
 function trList(c){ return Object.entries(c.trt||{}).filter(([,x])=>x).sort((p,q)=>nz(p[1].at)-nz(q[1].at)); }
-function immOf(t){ const c=csOf(t), types=Object.keys(c.ct||{}).filter(k=>c.ct[k]), o={types,cond:new Set(),ff:false,called:false,ex:"",mh:0,hpX:1,hpW:false,noA:false,natZero:false,up:new Set(),dbl:new Set()};
+function immOf(t){ const c=csOf(t), types=Object.keys(c.ct||{}).filter(k=>c.ct[k]), o={types,cond:new Set(),ff:false,tch:false,called:false,ex:"",mh:0,hpX:1,hpW:false,noA:false,natZero:false,up:new Set(),dbl:new Set()};
   const words=x=>String(x||"").split(/[、,，\s]+/).filter(Boolean);
-  for (const [,x] of trList(c)){ words(x.cond).forEach(w0=>o.cond.add(w0)); if (x.ff) o.ff=true; if (x.called) o.called=true; if (x.noA) o.noA=true; if (x.natZero) o.natZero=true; if (x.hpW) o.hpW=true;
+  for (const [,x] of trList(c)){ words(x.cond).forEach(w0=>o.cond.add(w0)); if (x.ff) o.ff=true; if (x.tch) o.tch=true; if (x.called) o.called=true; if (x.noA) o.noA=true; if (x.natZero) o.natZero=true; if (x.hpW) o.hpW=true;
     if (nz(x.hpX)>1) o.hpX=Math.max(o.hpX,nz(x.hpX)); if (nz(x.mh)) o.mh=Math.max(o.mh,nz(x.mh)); if (x.ex==="all"||(x.ex==="89"&&o.ex!=="all")) o.ex=x.ex;
     words(x.up).forEach(w0=>o.up.add(w0)); words(x.dbl).forEach(w0=>o.dbl.add(w0)); }
   if (t&&t.cs) o.mh+=effSum(t,"imm.mh");
@@ -3585,7 +3586,7 @@ const immCond=(t,n)=>{ n=String(n||""); for (const x of immOf(t).cond) if (n.inc
 function condTo(T,n,p,r){ n=String(n).trim().slice(0,16); if (immCond(T,n)) return null; return condMerge(cbOf(T).conds,n,p,r); }
 function immSummary(t){ const I=immOf(t), out=[];
   if (I.cond.size) out.push("不良狀態："+[...I.cond].join("、")); if (I.mh) out.push(I.mh>=99?"多次攻擊減值":`多次攻擊減值 ${I.mh} 點`);
-  if (I.ex) out.push(I.ex==="all"?"所有加骰":"8、9 加骰"); if (I.ff) out.push("措手不及"); if (I.called) out.push("部位攻擊"); return out.join("；"); }
+  if (I.ex) out.push(I.ex==="all"?"所有加骰":"8、9 加骰"); if (I.ff) out.push("措手不及"); if (I.tch) out.push("接觸攻擊"); if (I.called) out.push("部位攻擊"); return out.join("；"); }
 const ctSel=(key,cur)=>`<select data-fx="${key}" aria-label="只對某生物類型有效" style="max-width:110px"><option value="">對任何目標</option>${CTYPES_V().map(x=>`<option value="${x}" ${x===cur?"selected":""}>只對${x}</option>`).join("")}</select>`;
 
 /* 戰棋模式：宣告 → 目標與連鎖回應 → 結算 */
@@ -3671,10 +3672,10 @@ function fxCtToggle(ty){ const who=fxWho(), t=S.tokens[who]; if (!t||!canControl
 function fxTraitHtml(c,t){ const types=Object.keys(c.ct||{}).filter(k=>c.ct[k]), L=trList(c), sum=immSummary(t);
   let h=`<h3>生物類型與特性</h3><div class="row fx-tight">${CTYPES_V().map(x=>`<button class="btn sm" data-act="fxCt" data-v="${x}" aria-pressed="${types.includes(x)}">${x}</button>`).join("")}</div>
     <p class="hint" style="margin-top:0">點選生物類型會把它的自帶特性加到下面，之後可以改文字、改免疫清單或刪掉；再點一次取消類型，會移除那個類型帶來的特性。可以同時選多個類型。</p>`;
-  if (L.length) h+=`<div class="list">`+L.map(([id,x])=>{ const P=`cs:trt.${id}`, auto=[x.ff?"免疫措手不及":"",x.called?"免疫部位攻擊":"",x.ex?(x.ex==="all"?"免疫所有加骰":"免疫 8、9 加骰"):"",nz(x.mh)?(nz(x.mh)>=99?"免疫多次攻擊減值":`免疫 ${nz(x.mh)} 點多次攻擊減值`):"",nz(x.hpX)>1?`生命 ×${nz(x.hpX)}`:"",x.hpW?"生命＋意志值":"",x.noA?"A 傷改為 L":"",x.natZero?"失去天生防禦":"",x.up?`受${x.up}傷害提升一級`:"",x.dbl?`受${x.dbl}傷害加倍`:""].filter(Boolean);
+  if (L.length) h+=`<div class="list">`+L.map(([id,x])=>{ const P=`cs:trt.${id}`, auto=[x.ff?"免疫措手不及":"",x.tch?"免疫接觸攻擊":"",x.called?"免疫部位攻擊":"",x.ex?(x.ex==="all"?"免疫所有加骰":"免疫 8、9 加骰"):"",nz(x.mh)?(nz(x.mh)>=99?"免疫多次攻擊減值":`免疫 ${nz(x.mh)} 點多次攻擊減值`):"",nz(x.hpX)>1?`生命 ×${nz(x.hpX)}`:"",x.hpW?"生命＋意志值":"",x.noA?"A 傷改為 L":"",x.natZero?"失去天生防禦":"",x.up?`受${x.up}傷害提升一級`:"",x.dbl?`受${x.dbl}傷害加倍`:""].filter(Boolean);
     return `<div class="item" style="display:block"><div class="row" style="margin:0"><input type="text" data-fx="${P}.n" value="${esc(x.n||"")}" maxlength="60" style="flex:1" aria-label="特性名稱">${x.src?`<span class="meta">${esc(x.src)}</span>`:""}<button class="btn sm warn" data-act="fxTrDel" data-id="${id}" aria-label="刪除特性">×</button></div>
       ${x.cond!=null?`<label class="fld" style="margin:4px 0 0;display:block"><span>免疫的不良狀態（用、分隔；部分字相符就算，例如「毒」包含毒素、中毒）</span><input type="text" data-fx="${P}.cond" value="${esc(x.cond||"")}" maxlength="80" style="width:100%"></label>`:""}
-      ${!x.src?`<div class="row fx-tight">${fxChk("免疫措手不及",`${P}.ff`,x.ff)}${fxChk("免疫部位攻擊",`${P}.called`,x.called)}<label class="switch">免疫加骰 <select data-fx="${P}.ex"><option value="">無</option><option value="89" ${x.ex==="89"?"selected":""}>8、9 加骰</option><option value="all" ${x.ex==="all"?"selected":""}>所有加骰</option></select></label><label class="switch">免疫多次攻擊減值 <input type="number" data-fx="${P}.mh" value="${x.mh??""}" placeholder="99＝全部" style="width:80px"></label></div>`:""}
+      ${!x.src?`<div class="row fx-tight">${fxChk("免疫措手不及（反措手）",`${P}.ff`,x.ff)}${fxChk("免疫接觸攻擊",`${P}.tch`,x.tch)}${fxChk("免疫部位攻擊",`${P}.called`,x.called)}<label class="switch">免疫加骰 <select data-fx="${P}.ex"><option value="">無</option><option value="89" ${x.ex==="89"?"selected":""}>8、9 加骰</option><option value="all" ${x.ex==="all"?"selected":""}>所有加骰</option></select></label><label class="switch">免疫多次攻擊減值 <input type="number" data-fx="${P}.mh" value="${x.mh??""}" placeholder="99＝全部" style="width:80px"></label></div>`:""}
       ${auto.length?`<div class="meta">自動計算：${esc(auto.join("、"))}</div>`:x.note?`<div class="meta">備註（不自動計算）</div>`:""}</div>`; }).join("")+`</div>`;
   h+=`<div class="row"><button class="btn sm" data-act="fxTrAdd">新增自訂特性／免疫</button></div>`;
   if (sum) h+=`<p class="hint">目前免疫：${esc(sum)}</p>`;
@@ -3728,7 +3729,7 @@ function fxUseFields(P,o,c,kind){ const ctr=Object.entries(c.ctr||{}).filter(([,
   if (ctr.length){ h+=fxSel("消耗刻度",`${P}.cc`,[["","不消耗"],...ctr.map(([id,x])=>[id,x.n||"刻度"])],o.cc||"")+(o.cc?fxT("消耗數量",`${P}.ccn`,o.ccn,{ph:"空白＝全部（至少1）"}):"");
     h+=fxSel(kind==="atk"?"命中時另外獲得":"施放時獲得",`${P}.cgc`,[["","無"],...ctr.map(([id,x])=>[id,x.n||"刻度"])],o.cgc||"")+(o.cgc?fxT("獲得數量",`${P}.cgx`,o.cgx,{ph:"例：3"}):""); }
   h+=fxT("冷卻（輪）",`${P}.cd`,o.cd,{ph:"無"})+fxSel("次數限制",`${P}.once`,[["","不限"],["round","每輪一次"],["fight","每場戰鬥一次"]],o.once||"");
-  if (kind==="atk") h+=fxT("觸及／射程（米）",`${P}.reach`,o.reach,{ph:"空白＝武器預設；例：決心"})+fxSel("傷害等級",`${P}.g`,[["","依武器"],["b","B 衝擊"],["l","L 嚴重"],["a","A 惡性"]],o.g||"")+fxT("傷害上限（取代）",`${P}.capf`,o.capf,{ph:"例：力量+白刃+稱號等級*2"})+fxT("命中後每輪持續傷害",`${P}.dot`,o.dot,{ph:"例：稱號等級"})+(o.dot?fxSel("持續傷害等級",`${P}.dotg`,[["b","B 衝擊"],["l","L 嚴重"],["a","A 惡性"]],o.dotg||"b")+fxT("持續輪數",`${P}.dotr`,o.dotr,{ph:"3"}):"");
+  if (kind==="atk") h+=`<div class="row fx-tight">${fxChk("攻擊自帶措手不及（目標有反措手則無效）",`${P}.ffA`,o.ffA)}${fxChk("接觸攻擊（無視盔甲、天生、盾牌）",`${P}.tch`,o.tch)}</div>`+fxT("觸及／射程（米）",`${P}.reach`,o.reach,{ph:"空白＝武器預設；例：決心"})+fxSel("傷害等級",`${P}.g`,[["","依武器"],["b","B 衝擊"],["l","L 嚴重"],["a","A 惡性"]],o.g||"")+fxT("傷害上限（取代）",`${P}.capf`,o.capf,{ph:"例：力量+白刃+稱號等級*2"})+fxT("命中後每輪持續傷害",`${P}.dot`,o.dot,{ph:"例：稱號等級"})+(o.dot?fxSel("持續傷害等級",`${P}.dotg`,[["b","B 衝擊"],["l","L 嚴重"],["a","A 惡性"]],o.dotg||"b")+fxT("持續輪數",`${P}.dotr`,o.dotr,{ph:"3"}):"");
   if (kind==="bf") h+=fxT("互斥群組（姿態）",`${P}.xg`,o.xg,{ph:"同群組只能開一個"});
   return h; }
 function fxCtrSheetHtml(c){
@@ -3812,12 +3813,14 @@ function fxCalc(who, tid, f, o={}){
   const ap=effAdd(A,"ap",w.ap,tct)+mS("ap"); let hs=effAdd(A,"hs",w.hs,tct)+mS("hs");
   if (k.gun && dist<=5 && hs){ hs=0; info.push("5 米內無視高速"); } if (k.gun && cbOf(T).full && hs && !area){ hs=0; info.push("目標全力防禦：無視高速"); }
   const tw=!!(f.twpMap&&f.twpMap[tid])||(mode==="single"&&!!f.twp);
+  const tch=!area&&!!(f.tch||M.tch||w.tch); if (tch&&tIM.tch) info.push("這次是接觸攻擊，但目標免疫接觸攻擊，照常計算盔甲、天生、盾牌");
+  const ffA=!area&&!!(f.ffA||M.ffA||w.ffA); if (ffA) info.push(tIM.ff?"這次攻擊自帶措手不及，但目標有反措手（免疫措手不及），照常防禦":"這次攻擊自帶措手不及：目標失去基礎、閃避、洞察、格擋防禦");
   let isAtk=!(k.spell && w.noDef), def;
   if (area){ isAtk=!!M.roll;
     if (M.roll){ const full=defOf(T,{ap,cover:0,hits:0}); const keep=Object.fromEntries(Object.entries(full.P).filter(([kk])=>!["base","dodge","ins","parry"].includes(kk)));
       def={total:Math.max(0,Object.values(keep).reduce((a,v)=>a+v,0)),bs:0,P:keep,notes:["範圍攻擊只扣盔甲、盾牌、天生等防禦"]}; }
     else def={total:0,bs:0,P:{},notes:["不擲攻擊，目標直接豁免"]}; }
-  else def=isAtk?defOf(T,{hs,ap,cover:nz(f.cover),wp:tw,called:cl[2],mental:w.dt==="mental",mhB:mS("mh")}):{total:0,bs:0,P:{},notes:["非攻擊法術，不扣防禦"]};
+  else def=isAtk?defOf(T,{hs,ap,cover:nz(f.cover),wp:tw,called:cl[2],mental:w.dt==="mental",mhB:mS("mh"),ffA,tch}):{total:0,bs:0,P:{},notes:["非攻擊法術，不扣防禦"]};
   if (tw && wpCur(T)<1) warn.push("目標意志力不足");
   const dpRaw=dp; dp-=def.total;
   let cap;
@@ -3977,7 +3980,7 @@ function fxDoAttack(){
   S.fx.last=results;
   if (retQ.length){ S.fx.retDepth=nz(S.fx.retDepth)+1; try { for (const q of retQ){ const B=S.tokens[q.by]; if (!B||!(csOf(B).am||{})[q.am]||!S.tokens[who]) continue;
       withFx({forceWho:q.by, who:q.by, f:{atk:"m:"+q.am}, tgt:who, atkSel:{[who]:true}, center:"", last:null}, ()=>fxDoAttack()); } } finally { S.fx.retDepth--; } }
-  S.fx.f={...f, wp:false, twp:false, pa:false, ch:"", aim:"", cdg:false, imm:false, dbs:""};
+  S.fx.f={...f, wp:false, twp:false, ffA:false, tch:false, pa:false, ch:"", aim:"", cdg:false, imm:false, dbs:""};
   renderPanel(); draw();
 }
 function fxAtkHtml(t,who){
@@ -3994,7 +3997,7 @@ function fxAtkHtml(t,who){
   if (mode==="single") h+=fxSel("特定部位","f:called",CALLED_V().map(x=>[x[0],x[2]?`${x[1]} −${x[2]}`:x[1]]),f.called||"")+fxSel("目標掩蔽","f:cover",COVERS_V(),f.cover||0);
   h+=fxN("其他 DP","f:dp",f.dp??"",{ph:"±"})+fxN("其他附加成功","f:bs",f.bs??"",{ph:"0"});
   if (mode==="single" && r.T) h+=fxN(`目標宣告防禦附加成功（最多 ${r.def.bs}）`,"f:dbs",f.dbs??"",{ph:String(r.def.bs),wide:1});
-  h+=`</div><div class="row fx-tight">${isMelee&&mode!=="area"?fxChk("全力一擊","f:pa",f.pa):""}${fxChk("花 1 意志 +3DP","f:wp",f.wp)}${mode==="single"?fxChk("目標花 1 意志 +3 防禦","f:twp",f.twp)+fxChk("致命攻擊（目標無助）","f:cdg",f.cdg)+fxChk("目標免疫","f:imm",f.imm):""}</div>`;
+  h+=`</div><div class="row fx-tight">${isMelee&&mode!=="area"?fxChk("全力一擊","f:pa",f.pa):""}${fxChk("花 1 意志 +3DP","f:wp",f.wp)}${mode!=="area"?fxChk("令目標措手不及","f:ffA",f.ffA)+fxChk("接觸攻擊","f:tch",f.tch):""}${mode==="single"?fxChk("目標花 1 意志 +3 防禦","f:twp",f.twp)+fxChk("致命攻擊（目標無助）","f:cdg",f.cdg)+fxChk("目標免疫","f:imm",f.imm):""}</div>`;
   if (P0.M) h+=`<p class="hint">${esc(amSummary(P0.M,c))}${M.note?`<br>${esc(M.note)}`:""}</p>`;
   if (mode==="single") h+=BANDON()?bandStripHtml("atk","single"):`<div class="row fx-tight">${aimBtn("atk")}</div>`;
   if (mode!=="single") h+=fxAtkPicker(t,who,M,mode);
@@ -4208,7 +4211,7 @@ function fxSheetHtml(t,who){
       ${fxSel("傷害型別",`w:${id}.dt`,Object.entries(DT),w.dt||"phys")}${fxN("高速",`w:${id}.hs`,w.hs)}${fxN("破甲",`w:${id}.ap`,w.ap)}
       ${k.melee||k.spell?"":fxN("射程單位（米）",`w:${id}.rng`,w.rng)}${fxN("需求值",`w:${id}.req`,w.req)}${fxSel("需求屬性",`w:${id}.reqA`,ATTRS,w.reqA||"str")}
       ${fxT("特性關鍵字",`w:${id}.kw`,w.kw,{ph:"例：神聖、幽冥、神兵"})}${fxN("附加成功",`w:${id}.bs`,w.bs)}${fxN("上限加值",`w:${id}.capB`,w.capB)}${fxN("額外傷害",`w:${id}.xd`,w.xd)}${fxSel("加骰",`w:${id}.ex`,[[10,"10 加骰"],[9,"9 加骰"],[8,"8 加骰"]],w.ex||10)}</div>
-      <div class="row fx-tight">${k.gun||w.k==="bow"?fxChk("實彈（受【防彈】）",`w:${id}.bullet`,w.bullet):""}${fxChk("能量武器：半數轉 A",`w:${id}.halfA`,w.halfA)}${k.spell?fxChk("非攻擊法術（不扣防禦）",`w:${id}.noDef`,w.noDef):""}</div>
+      <div class="row fx-tight">${k.gun||w.k==="bow"?fxChk("實彈（受【防彈】）",`w:${id}.bullet`,w.bullet):""}${fxChk("能量武器：半數轉 A",`w:${id}.halfA`,w.halfA)}${fxChk("接觸攻擊",`w:${id}.tch`,w.tch)}${fxChk("自帶措手不及",`w:${id}.ffA`,w.ffA)}${k.spell?fxChk("非攻擊法術（不扣防禦）",`w:${id}.noDef`,w.noDef):""}</div>
       <p class="hint">${fxWHint(c,w)}</p></div>`; }
   h+=`<div class="row"><button class="btn" data-act="fxWAdd">新增武器／攻擊方式</button></div>
     <p class="hint">法術威力值：D2・DD3・C4・CC5・B6・BB8・A10・AA13・S16。槍械一般高速 5、弩 2、高斯 6、能量武器 8。「額外傷害」是命中後額外造成、不受上限限制的傷害。</p>`;
