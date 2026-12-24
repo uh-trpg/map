@@ -3371,6 +3371,7 @@ function tgList(c){ return [
   ["rfl","反彈：最終傷害的 %（受近戰／遠程攻擊時）","max"],["rflc","反彈上限（點，0＝不限）","max"],["tr","代受傷害：轉給施放者的 %（對隊友施放）","max"],
   ["atk.ffA","攻擊令目標措手不及（填 1）","sum"],["atk.tch","攻擊為接觸攻擊（填 1）","sum"],["imm.ff","免疫措手不及／反措手（填 1）","sum"],["imm.tch","免疫接觸攻擊（填 1）","sum"],
   ["apR","抵破甲（取最高，不疊加）","max"],["pmR","抵破魔（取最高，不疊加）","max"],["hsR","無視高速（取最高，不疊加）","max"],["dp.svc","抵抗不良狀態的豁免 DP（可指定狀態名）","dp"],["wpU","意志力基本用法的完美加值 +","sum"],["fh","快速醫療","sum"],["rg","再生","sum"],["rr","每回合可重骰次數","sum"],
+  ["ba.dex","基礎防禦：敏捷改用…","attr"],["ba.per","基礎防禦：感知改用…","attr"],
   ["imm.mh","免疫多次攻擊減值（點）","sum"],["speed","速度（米）","sum"],["init","先攻","sum"],["size","體積","sum"],["hp","生命上限","sum"],["wp","意志值","sum"],["en","能量池上限","sum"],
 ]; }
 const tgMode=(c,tg)=>(tgList(c).find(x=>x[0]===tg)||[,"","dp"])[2];
@@ -3395,7 +3396,7 @@ const effNorm=e=>e.tg==="ap.bl"?{...e,tg:"ap",wk:e.wk||"k:melee"}:e;
 function effList(t){ if (!t) return []; const out=[], c=csOf(t), ctx={...c,_cv:cvOf(t)};
   const tg=cbOf(t).tog||{};
   for (const [id,b] of Object.entries(c.bf||{})) if (b && (bMode(b)==="passive" || (isTg(b) && tg[id])) && (!b.pOnly || cbOf(t).parry)) for (const e0 of Object.values(b.eff||{})) if (e0&&e0.tg){ const e=effNorm(e0); out.push({...e,v:evV(e.v,ctx),grp:b.grp||("p:"+(b.n||id)),src:b.n||"被動",act:bMode(b)!=="passive"}); }
-  for (const [k,x] of Object.entries(c.xb||{})) if (x&&x.tg&&!x.off&&!x.to) out.push({tg:x.tg,ty:x.ty,v:nz(x.v),grp:"xb:"+k,src:x.n||("角色卡"+(x.src||"")),act:false}); // 角色卡加值
+  for (const [k,x] of Object.entries(c.xb||{})) if (x&&x.tg&&!x.off&&!x.to&&(!x.pOnly||cbOf(t).parry)) out.push({tg:x.tg,...(x.a?{a:x.a}:{}),ty:x.ty,v:nz(x.v),grp:"xb:"+k,src:x.n||("角色卡"+(x.src||"")),act:false}); // 角色卡加值
   for (const [id,b] of Object.entries(cbOf(t).buffs||{})) if (b) for (const e0 of Object.values(b.eff||{})) if (e0&&e0.tg){ const e=effNorm(e0); out.push({...e,v:evV(e.v,ctx),grp:b.grp||("b:"+(b.n||id)),src:b.n||"效果",act:true}); }
   for (const [zid,,Z] of zonesOf(t)) for (const e0 of Object.values(Z.eff||{})) if (e0&&e0.tg){ const e=effNorm(e0); out.push({...e,v:evV(e.v,ctx),grp:"z:"+Z.n,src:"區域"+Z.n,act:true}); }
   return out; }
@@ -3421,7 +3422,8 @@ function ecs(t){ const c=csOf(t); if (!t||!t.cs) return c; const E=effList(t).fi
 function ecsRaw(t,c,E){
   const attr={...(c.attr||{})}; for (const [k] of ATTRS){ const v=stackSum(E.filter(e=>e.tg==="attr."+k)).total; if (v) attr[k]=nz(attr[k])+v; }
   const p=tg=>E.filter(e=>e.tg===tg).reduce((a,e)=>a+e.v,0);
-  return {...c, attr, hpB:nz(c.hpB)+p("hp"), wpB:nz(c.wpB)+p("wp"), initB:nz(c.initB)+p("init"), spdB:nz(c.spdB)+p("speed"), size:(nz(c.size)||5)+p("size"), enMax:nz(c.enMax)+p("en")}; }
+  const sub=k=>{ const L=E.filter(e=>e.tg==="ba."+k&&e.a).map(e=>nz(attr[e.a])); return L.length?Math.max(...L):undefined; };
+  return {...c, attr, baD:sub("dex"), baP:sub("per"), hpB:nz(c.hpB)+p("hp"), wpB:nz(c.wpB)+p("wp"), initB:nz(c.initB)+p("init"), spdB:nz(c.spdB)+p("speed"), size:(nz(c.size)||5)+p("size"), enMax:nz(c.enMax)+p("en")}; }
 const bonusLine=r=>r.used.filter(e=>e.v).map(e=>`${e.src}${e.ty&&e.ty!=="非加值"?`（${e.ty}）`:""}${e.v>0?"＋":"−"}${Math.abs(e.v)}`).join("、")+(r.dropped.length?`；不疊加而未計：${r.dropped.map(e=>`${e.src}${e.v>0?"＋":"−"}${Math.abs(e.v)}`).join("、")}`:"");
 const WK={
   brawl:{n:"肉搏（天生武器）",a:"str",s:"brawl",melee:1},
@@ -3459,6 +3461,7 @@ const sV=(c,k)=>(k&&k[0]==="@")?aV(c,k.slice(1)):nz((c.sk||{})[k]);   // "@屬�
 const attrName=k=>(ATTRS.find(x=>x[0]===k)||[,"?"])[1];
 const skName=(k,c)=>(k&&k[0]==="@")?attrName(k.slice(1)):(skList(c).find(x=>x[0]===k)||[,k||"?"])[1];
 const ATTR2=()=>ATTRS.map(([k,n])=>["@"+k,`（屬性）${n}`]);
+const baMin=c=>Math.min(c.baD??aV(c,"dex"),c.baP??aV(c,"per")); // 基礎防禦：敏捷、感知取低，可以被能力換成別的屬性
 function derive(c){ if (V3()) return derive326(c); return derive235(c); }
 function derive326(c){
   const g=k=>aV(c,k), L=k=>legN(g(k)), size=nz(c.size)||5, [szH,szS]=size326(size);
@@ -3468,7 +3471,7 @@ function derive326(c){
     will: g("res")+sV(c,"feel")+3*L("res")+nz(c.willB),
     init: g("dex")+g("com")+3*L("com")+nz(c.initB),
     speed: g("str")+g("dex")+szS+nz(c.spdB),
-    base: Math.min(g("dex"),g("per"))+L("dex")+L("per")+nz(c.baseB),
+    base: baMin(c)+L("dex")+L("per")+nz(c.baseB),
     dodge: nz(c.dodgeB),
     insight: nz(c.insB),
     legBS: L("dex")+L("per"),
@@ -3487,7 +3490,7 @@ function derive235(c){
     will: wp+L("res"),
     init: g("dex")+g("com")+L("com")+nz(c.initB),
     speed: size+g("str")+g("dex")+3*L("dex")+nz(c.spdB),
-    base: Math.min(g("dex"),g("per"))+nz(c.baseB),
+    base: baMin(c)+nz(c.baseB),
     dodge: L("dex")+nz(c.dodgeB),
     insight: L("per")+nz(c.insB),
     legBS: L("dex")+L("per"),
@@ -3575,7 +3578,7 @@ function defOf(t, o={}){
   const c=ecs(t), d=derive(c), cb=cbOf(t), notes=[];
   const IM=immOf(t), ff=(!!cb.ff || hasCond(t,"措手不及") || !!o.ffA) && !IM.ff;
   const legD=legN(aV(c,"dex")), legP=legN(aV(c,"per")), E=effOf(t,["def"]);
-  let base=Math.max(0, Math.min(aV(c,"dex"),aV(c,"per"))+(V3()?legD+legP:0)+nz(c.baseB)-nz(cb.paLoss)-nz(cb.chLoss)+stackSum(E.filter(e=>e.ty==="基礎防禦")).total);
+  let base=Math.max(0, baMin(c)+(V3()?legD+legP:0)+nz(c.baseB)-nz(cb.paLoss)-nz(cb.chLoss)+stackSum(E.filter(e=>e.ty==="基礎防禦")).total);
   const I=[], add=(ty,v,src,st)=>{ if (nz(v)) I.push({ty,v:nz(v),src,grp:"卡:"+src,st}); };
   if (!V3()) add("閃避",legD,"傳奇敏捷"); add("閃避",c.dodgeB,"閃避修正"); if (cb.full||guardIds(t).length) add("閃避",base,cb.full?"全力防禦":"全力防禦（只對這次攻擊）");
   if (!ff && base>0 && o.called) add("閃避",o.called,"部位攻擊");
@@ -4615,7 +4618,8 @@ function fxInitButtons(){
 const ACTS=[["free","自由"],["sw","迅捷"],["mv","移動"],["st","標準"],["fr","整輪"],["ft","整回合"],["rx","反射"],["none","戰鬥外"]];
 const BTG={self:"自身",other:"他人",any:"任意（含自身）"};
 const tgName=(c,tg)=>(tgList(c).find(x=>x[0]===tg)||[,tg])[1];
-function effTxt(c,e){ e=effNorm(e); const m=tgMode(c,e.tg), wn=e.wk?(WKF.find(x=>x[0]===e.wk)||[,""])[1]:""; return `${e.ct?`對${e.ct}：`:""}${wn?wn+"的":""}${tgName(c,e.tg)} ${vTxt(e)}${m==="dp"?`（${e.ty||"無名"}${e.st&&ADD_OK.has(e.ty)?"・增加":""}）`:(m==="add"||m==="max")&&e.st?"（增加）":""}`; }
+const baTxt=e=>`基礎防禦：${e.tg==="ba.dex"?"敏捷":"感知"}改用${e.a?attrName(e.a):"（還沒選）"}`;
+function effTxt(c,e){ e=effNorm(e); if (/^ba\./.test(e.tg)) return baTxt(e); const m=tgMode(c,e.tg), wn=e.wk?(WKF.find(x=>x[0]===e.wk)||[,""])[1]:""; return `${e.ct?`對${e.ct}：`:""}${wn?wn+"的":""}${tgName(c,e.tg)} ${vTxt(e)}${m==="dp"?`（${e.ty||"無名"}${e.st&&ADD_OK.has(e.ty)?"・增加":""}）`:(m==="add"||m==="max")&&e.st?"（增加）":""}`; }
 function buffSummary(b,c){ const E=Object.values(b.eff||{}).filter(Boolean);
   return [BTG[b.tg||"self"]+(nz(b.cnt)?` ${fm(b,"cnt")} 個`:""), b.tg!=="self"?(nz(b.rng)?`射程 ${fm(b,"rng")} 米`:"射程不限"):"", nz(b.rad)?`${SHP[b.shp||"circle"]} ${fm(b,"rad")} 米`:"", nz(b.dur)?`${fm(b,"dur")} 輪`:"直到解除", (ACTS.find(x=>x[0]===(b.act||"st"))||[,""])[1]+"動作", nz(b.wp)?`意志 ${nz(b.wp)}`:"", nz(b.en)?`${c.enName||"能量"} ${nz(b.en)}`:"", b.sv&&b.sv!=="none"?`${b.sv==="attr"?`${attrName(b.sva||"sta")}＋${b.sva2?(b.sva2.startsWith("a:")?attrName(b.sva2.slice(2)):skName(b.sva2.slice(2),c||{})):"求生"}`:SV2[b.sv]}${b.svm==="dc"?` DC ${fm(b,"dc")}`:b.svm==="opp"?`對抗施放者 ${b.od||"?"}`:"（每成功抵 1）"}${b.cc&&c&&(c.ctr||{})[b.cc]?`・消耗${c.ctr[b.cc].n} ${b.ccn||"全部"}`:""}${nz(b.cd)?`・冷卻 ${b.cd} 輪`:""}`:"", b.zon?"持續區域":""].filter(Boolean).join("・")+"｜"+([...E.map(e=>effTxt(c,e)), b.bc?`${b.bc}${nz(b.bcp)?` ${fm(b,"bcp")} 點`:""}${nz(b.bcr)?`（${fm(b,"bcr")} 輪）`:""}`:"", b.zon?zoneSummary(zoneFrom(b,"buff"),c).replace(/^在區域內：[^；]*；?/,""):""].filter(Boolean).join("、")||"尚無效果"); }
 function fxBuffSheetHtml(c){
@@ -4638,7 +4642,7 @@ function fxBuffSheetHtml(c){
     <div class="list">${E.map(([eid,e0])=>{ const e=effNorm(e0), m=tgMode(c,e.tg); return `<div class="item fx-eff">
       ${["ap","hs","pm"].includes(e.tg)?`<select data-fx="${P}.eff.${eid}.wk" aria-label="只限哪種攻擊">${WKF.map(([v,n])=>`<option value="${v}" ${v===(e.wk||"")?"selected":""}>${n}</option>`).join("")}</select>`:""}
       <select data-fx="${P}.eff.${eid}.tg" aria-label="加值項目">${TL.map(([v,n])=>`<option value="${v}" ${v===e.tg?"selected":""}>${esc(n)}</option>`).join("")}</select>
-      <input type="text" data-fx="${P}.eff.${eid}.v" value="${esc(e.v??"")}" aria-label="數值或公式" placeholder="數值／公式" style="width:78px">
+      ${m==="attr"?`<select data-fx="${P}.eff.${eid}.a" aria-label="改用哪個屬性"><option value="">選屬性</option>${ATTRS.map(([k,n])=>`<option value="${k}" ${k===e.a?"selected":""}>${n}</option>`).join("")}</select>`:`<input type="text" data-fx="${P}.eff.${eid}.v" value="${esc(e.v??"")}" aria-label="數值或公式" placeholder="數值／公式" style="width:78px">`}
       ${m==="dp"?`<select data-fx="${P}.eff.${eid}.ty" aria-label="加值型別">${BTYPES.map(v=>`<option ${v===(e.ty||"增強")?"selected":""}>${v}</option>`).join("")}</select>`:""}
       ${(m==="dp"&&ADD_OK.has(e.ty))||m==="add"||m==="max"?`<label class="switch" title="寫法為「增加 X」時可疊加；「獲得 X」則取高"><input type="checkbox" data-fx="${P}.eff.${eid}.st" ${e.st?"checked":""}>增加</label>`:""}
       ${e.tg==="dp.svc"?`<input type="text" data-fx="${P}.eff.${eid}.cn" value="${esc(e.cn||"")}" placeholder="狀態名（空＝全部）" aria-label="只對這個不良狀態" style="width:110px">`:""}${ctSel(`${P}.eff.${eid}.ct`,e.ct)}<button class="btn sm warn" data-act="fxEDel" data-id="${id}" data-v="${eid}" aria-label="刪除效果">×</button></div>`; }).join("")}</div>
@@ -5352,11 +5356,13 @@ const XL_DCOL=[["BV","專長"],["BX","內在"],["BZ","修行"],["CB","器械"],[
 // [項目, 列, 名稱, 效果目標, 指定型別, 可否依來源拆開（只有本來就會全部相加的才拆）]
 const XL_ROW=[["size",31,"體積","size","",1],["speed",33,"速度","speed","",1],["init",35,"先攻","init","",1],["base",36,"基礎防禦","def","基礎防禦",1],["hp",37,"生命","hp","",1],["wp",40,"意志值","wp","",1],["will",43,"意志豁免","dp.will","",0],["refl",44,"反射豁免","dp.refl","",0],["fort",45,"強韌豁免","dp.fort","",0]];
 const XL_SK=[[30,"athl"],[31,"brawl"],[32],[33,"fire"],[34],[35],[36,"surv"],[37,"melee"],[38],[39],[40,null,"手藝"],[41,null,"手藝"],[42,null,"手藝"],[43,null,"手藝"],[44],[45],[46,"occ"],[47],[48],[49,"feel"],[50,null,"表達"],[51,null,"表達"],[52,null,"表達"],[53],[54],[55]];
-const XL_NAME=Object.fromEntries([...ATTRS,...XL_ROW.map(r=>[r[0],r[2]]),["def","防禦（平常狀態）"]]);
+const XL_NAME=Object.fromEntries([...ATTRS,...XL_ROW.map(r=>[r[0],r[2]]),["def","防禦（平常狀態）"],["neg","傷害抵消"],["o2","防禦"],["o3","防禦"]]);
+const xbNm=x=>/^ba\./.test(x.tg)?baTxt(x):`${XL_NAME[x.k]||x.ty} ${sgn(nz(x.v))}`;
 const XL_FIXB=[["hpB","hp","生命"],["wpB","wp","意志值"],["initB","init","先攻"],["spdB","speed","速度"],["baseB","base","基礎防禦"],["dodgeB","dodge","閃避"],["reflB","refl","反射豁免"],["fortB","fort","強韌豁免"]];
 const IV_SLOT=[["head","頭盔位"],["neck","項鍊位"],["cloak","披風位"],["armor","盔甲位"],["wrist","護腕位"],["hands","手套位"],["belt","腰帶位"],["feet","鞋襪位"],["ring","戒指位"],["charm","飾品（護符）位"],["concept","概念武裝"],["lh","左手手持"],["rh","右手手持"],["watch","手錶增強組件"],["carry","隨身物品"],["store","未攜帶"]];
 const XL_SLOT=[["F132","head"],["U132","neck"],["F134","cloak"],["U134","armor"],["F136","wrist"],["U136","hands"],["F138","belt"],["U138","feet"],["F140","ring"],["U140","ring"],["F142","charm"],["U142","concept"],["F144","lh"],["U144","rh"],["B147","watch"],["L147","watch"],["V147","watch"]];
 const PF_F=[["player","玩家"],["sex","性別"],["age","年齡"],["ht","身高"],["wt","體重"]];
+const AN={力量:"str",敏捷:"dex",耐力:"sta",智力:"int",感知:"per",決心:"res",决心:"res",操控:"man",風度:"pre",风度:"pre",沉著:"com",沉着:"com"};
 const sgn=v=>(v>=0?"＋":"−")+Math.abs(v);
 const jcp=o=>JSON.parse(JSON.stringify(o||{}));
 const xkey=s=>String(s).trim().replace(/[.#$/\[\]\s:"]/g,"_").slice(0,20);
@@ -5382,13 +5388,13 @@ async function xlsxOpen(file){
   const wb=await xml("xl/workbook.xml"); if (!wb) throw new Error("這個檔案裡沒有 Excel 工作表");
   const wr=await rels("xl/workbook.xml"), ss=all(await xml("xl/sharedStrings.xml"),"si").map(txt);
   return all(wb,"sheet").map(s=>{ const rid=s.getAttributeNS("http://schemas.openxmlformats.org/officeDocument/2006/relationships","id")||s.getAttribute("r:id"), part=(wr.find(r=>r.id===rid)||{}).to;
-    return {name:s.getAttribute("name")||"", hidden:/hidden/i.test(s.getAttribute("state")||""), async load(){ const v={}, n={}; if (!part) return {v,n};
+    return {name:s.getAttribute("name")||"", hidden:/hidden/i.test(s.getAttribute("state")||""), async load(){ const v={}, n={}, f={}; if (!part) return {v,n,f};
       for (const c of all(await xml(part),"c")){ const a=c.getAttribute("r"), t=c.getAttribute("t"); if (!a) continue; if (t==="inlineStr"){ v[a]=txt(c); continue; }
-        const x=all(c,"v")[0]; if (!x||t==="e") continue; const r=x.textContent; if (r===""&&t!=="str") continue; v[a]=t==="s"?(ss[+r]||""):t==="b"?r==="1":t==="str"?fix(r):+r; }
+        let x=null; for (const k of c.children){ if (k.localName==="v") x=k; else if (k.localName==="f"&&k.textContent) f[a]=k.textContent; } if (!x||t==="e") continue; const r=x.textContent; if (r===""&&t!=="str") continue; v[a]=t==="s"?(ss[+r]||""):t==="b"?r==="1":t==="str"?fix(r):+r; }
       const cm=(await rels(part)).find(r=>/\/comments$/.test(r.type)); if (cm){ const cd=await xml(cm.to), au=all(cd,"author").map(a=>a.textContent.trim());
         for (const c of all(cd,"comment")){ let q=txt(c).trim(); const w=au[+c.getAttribute("authorId")]; if (w&&(q.startsWith(w+":")||q.startsWith(w+"："))) q=q.slice(w.length+1).trim(); // Excel 會在備註前面加作者名
           n[c.getAttribute("ref")]=q.replace(/^\[[^\]\n]{2,40}\]\s*\n[\s\S]*?\n\s*(?:Comment|註解|批注|注释|留言)\s*[:：]\s*/,"").trim(); } }
-      return {v,n}; }}; });
+      return {v,n,f}; }}; });
 }
 
 /* 角色卡 → 整理好的資料。版型不對就回傳 null */
@@ -5414,7 +5420,7 @@ function xlCard(sh,name,hidden){
   const C={sheet:name,hidden:!!hidden,name:T("B3").replace(/\s*\n\s*/g," "),player:T("B5"),attr:{},sk:[],xb:{},pools:[],items:[],v:{},todo:[],opt:{}};
   { const al=/[(（]\s*(?:假名|化名)\s*[:：]\s*([^)）]+)/.exec(C.name); if (al){ C.name=al[1].trim(); C.todo.push("卡上的名字有寫假名：這裡只帶假名進來，真名沒有帶"); } }
   C.pf={player:C.player,sex:T("I5"),age:T("K7"),ht:/\d/.test(T("B7"))?T("B7"):"",wt:/\d/.test(T("G7"))?T("G7"):"",look:T("B9").slice(0,600),full:C.name};
-  const add=(k,tg,ty,v,src,note,o={})=>{ if (!v) return; const base={k,tg,ty,src,...(o.opt?{opt:true,off:true}:{})}, d=String(note||"").slice(0,400);
+  const add=(k,tg,ty,v,src,note,o={})=>{ if (!v) return; const base={k,tg,ty,src,...(o.opt?{opt:true,off:true}:{}),...(o.po?{pOnly:true}:{})}, d=String(note||"").slice(0,400);
     const put=(key,n,x)=>{ let q=key, i=2; while (C.xb[q]) q=key+"_"+i++; C.xb[q]={...base,v:x,n:n||"",...(d&&d!==n?{d}:{}),at:Object.keys(C.xb).length}; };
     const sp=o.split&&xlSplit(note,v), id=`${k}_${o.id||src}`;
     if (sp){ sp.L.forEach(([n,x])=>put(id+"_"+xkey(n),n,x)); if (sp.rest) put(id,"其他來源",sp.rest); } else put(id,o.n||xlShort(note),v);
@@ -5430,12 +5436,20 @@ function xlCard(sh,name,hidden){
   add("dodge","def","閃避",N("CW64"),"閃避",D("CW64"),{split:1});
   const cond=s=>/當|花費|消耗|若|時/.test(s);
   add("field","def","力場",N("CR68"),"力場",D("CR68"),{opt:cond(D("CR68")),n:xlShort(D("CR68"))||"力場防禦"}); add("insight","def","洞察",N("DB68"),"洞察",D("DB68"),{opt:cond(D("DB68")),n:xlShort(D("DB68"))||"洞察防禦"});
-  for (const [c,h,id] of [["CW70","CT69","o2"],["DB70","CY69","o3"]]){ const own=D(h)&&D(h).length<=40?D(h):""; add(id,"def",T(h)||"其他",N(c),"其他",D(c)||own,{opt:true,n:xlShort(own)||xlShort(D(c))||T(h)}); }
+  for (const [c,h,id] of [["CW70","CT69","o2"],["DB70","CY69","o3"]]){ const own=D(h)&&D(h).length<=40?D(h):"", nm=xlShort(own)||xlShort(D(c)), ln=nm&&Object.values(sh.n).flatMap(x=>String(x).split("\n")).map(x=>x.trim()).find(x=>x.startsWith(nm)&&/^[：:]/.test(x.slice(nm.length).trim())&&/格[擋挡檔档]/.test(x));
+    if (ln&&N(c)){ add(id,"def",BTYPES.find(b=>new RegExp(b+"[減减加]值").test(ln))||"無名",N(c),"裝備",ln,{po:true,n:nm}); const ng=/(\d+)\s*[點点]全?[傷伤]害抵[消銷销]/.exec(ln); if (ng){ add("neg","neg","",+ng[1],"裝備",ln,{po:true,n:nm}); C.neg=+ng[1]; } continue; }
+    add(id,"def",T(h)||"其他",N(c),"其他",D(c)||own,{opt:true,n:xlShort(own)||xlShort(D(c))||T(h)}); }
+  // 基礎防禦的公式換過屬性（例如「以決心替代感知」）
+  { const f=String((sh.f||{})[mv("BP36")]||""), ro=(off.T||[0])[0], refs=[...f.matchAll(/\$?([A-Z]{1,3})\$?(\d+)/g)].map(m=>(XL_ATTR.find(a=>a[1]+ro===+m[2])||[])[0]).filter(Boolean), odd=refs.filter(k=>k!=="dex"&&k!=="per");
+    if (odd.length){ const sub={}, src={}, near=["BP36","BM36","V19","V22"].map(D), read=(x,all)=>{ for (const s of String(x).split(/[。\n]/)) if (all||/基[礎础]防[禦御]/.test(s)) for (const m of s.matchAll(/(力量|敏捷|耐力|智力|感知|[決决]心|操控|[風风]度|沉[著着])\s*[來来]?\s*(?:替代|代替|取代)\s*(敏捷|感知)/g)){ const k=AN[m[1]], g=AN[m[2]]; if (k!==g&&!sub[g]){ sub[g]=k; src[g]=s.trim(); } } };
+      near.forEach(x=>read(x,true)); Object.values(sh.n).forEach(x=>read(x,false));
+      for (const k of odd) if (!Object.values(sub).includes(k)){ const g=!sub.per&&!refs.includes("per")?"per":!sub.dex&&!refs.includes("dex")?"dex":""; if (g) sub[g]=k; }
+      for (const g of ["dex","per"]) if (sub[g]) C.xb["ba_"+g]={k:"base",tg:"ba."+g,a:sub[g],ty:"",v:0,src:"卡上的公式",n:"",...(src[g]?{d:src[g].slice(0,400)}:{}),at:Object.keys(C.xb).length}; } }
   if (C.v.base!=null) C.v.def=C.v.base+N("CW64")+C.armor+C.nat+C.defl+N("CR68")*(C.opt.field?0:1)+N("DB68")*(C.opt.insight?0:1);
   for (const k in C.opt) if (C.v[k]!=null) C.v[k]-=C.opt[k]; if (C.opt.base&&C.v.def!=null) C.v.def-=C.opt.base;
   for (const x of miss) C.todo.push(`這張卡找不到「${x.nm}」區塊，沒有帶進來`);
   const pv=N("DB64"), sv=[N("O37"),N("O31")]; if (pv&&!sv.includes(pv)) C.todo.push(`格擋防禦 ${pv}（白刃 ${sv[0]}、肉搏 ${sv[1]}）：和技能等級不同，請檢查「格擋加值」${D("DB64")?"。備註："+D("DB64").replace(/\n/g,"、"):""}`);
-  if (N("DD68")) C.todo.push(`傷害減免／吸收 ${N("DD68")}（${T("DD70")||"未註明"}）`);
+  if (N("DD68")&&N("DD68")!==C.neg) C.todo.push(`傷害減免／吸收 ${N("DD68")}（${T("DD70")||"未註明"}）`);
   if (N("CR70")) C.todo.push(`掩蔽加值 ${N("CR70")}`);
   for (const [r,n] of [[34,"旅行速度"],[38,"觸及範圍"],[39,"敏感範圍"],[46,"心靈檢定"]]){ const L=XL_DCOL.map(([c,ty])=>N(c+r)?`${ty}${sgn(N(c+r))}`:"").filter(Boolean); if (L.length) C.todo.push(`${n}：${L.join("、")}`); }
   for (const [r,n] of [[43,"意志豁免"],[44,"反射豁免"],[45,"強韌豁免"]]) if (N("BT"+r)) C.todo.push(`${n}附加成功 ${sgn(N("BT"+r))}`);
@@ -5469,11 +5483,11 @@ function xlApply(t,C,P){
     const old=cs.xb||{}, nx={}; for (const [k,x] of Object.entries(old)) if (x&&k.startsWith("fix_")) nx[k]=x;
     for (const [k,x0] of Object.entries(C.xb)){ const x={...x0}, o=old[k]; if (o){ delete x.off; for (const f of ["off","to","te","mv","auto","nw"]) if (o[f]!=null) x[f]=o[f]; } nx[k]=x; }
     // 網站上已經做好、數值一樣的被動技能：交給技能算，卡上這條不重複
-    const pas=[]; for (const [id,b] of Object.entries(cs.bf||{})) if (b&&bMode(b)==="passive"&&!b.pOnly) for (const [eid,e0] of Object.entries(b.eff||{})) if (e0&&e0.tg&&isNumS(e0.v)) pas.push({id,eid,b,e:effNorm(e0)});
+    const pas=[]; for (const [id,b] of Object.entries(cs.bf||{})) if (b&&bMode(b)==="passive") for (const [eid,e0] of Object.entries(b.eff||{})) if (e0&&e0.tg&&(isNumS(e0.v)||e0.a)) pas.push({id,eid,b,po:!!b.pOnly,e:effNorm(e0)});
     const used=new Set(Object.values(nx).filter(x=>x.to&&x.te).map(x=>x.te));
     for (const x of Object.values(nx)){ if (x.to||x.opt||!x.src) continue; const st=x.tg!=="def"?!/^(attr|dp)\./.test(x.tg):true; if (!st) continue;
-      const L=pas.filter(p=>!used.has(p.eid)&&p.e.tg===x.tg&&(x.tg!=="def"||p.e.ty===x.ty)&&nz(p.e.v)===nz(x.v)), m=L.find(p=>x.n&&String(p.b.n||"").includes(x.n))||L[0];
-      if (m){ used.add(m.eid); x.to=m.id; x.te=m.eid; x.mv=x.v; x.auto=true; rep.cover.push(`${XL_NAME[x.k]||x.ty}${sgn(x.v)}→「${m.b.n||"被動"}」`); } }
+      const L=pas.filter(p=>!used.has(p.eid)&&p.e.tg===x.tg&&p.po===!!x.pOnly&&(x.a?p.e.a===x.a:(x.tg!=="def"||p.e.ty===x.ty)&&nz(p.e.v)===nz(x.v))), m=L.find(p=>x.n&&String(p.b.n||"").includes(x.n))||L[0];
+      if (m){ used.add(m.eid); x.to=m.id; x.te=m.eid; x.mv=x.v; x.auto=true; rep.cover.push(`${xbNm(x)}→「${m.b.n||"被動"}」`); } }
     cs.xb=nx;
     C.pools.forEach(p=>{ if (!cs.enName&&!nz(cs.enMax)){ cs.enName=p.n; cs.enMax=p.max; return; } if (cs.enName===p.n){ cs.enMax=p.max; return; } const o=Object.entries(cs.pools||{}).find(([,x])=>x&&x.n===p.n); const id=o?o[0]:uid(); cs.pools={...(cs.pools||{}),[id]:{...(o?o[1]:{at:Date.now()}),n:p.n,max:p.max}}; });
     cs.xl={at:Date.now(),sheet:C.sheet,v:C.v,todo:C.todo};
@@ -5509,7 +5523,7 @@ function openXlImport(presetId){
     if (step==="prev"){ if (P.num&&!V3()) h+=`<p class="err">這份角色卡用的是 3.26 的公式，這裡目前是 2.35，數字會對不上。${gm?"要改的話，到「戰鬥 → 紀錄」最上面切換規則版本。":"請 GM 確認規則版本。"}</p>`;
       for (const [C,i] of sel()){ const t=tokOf(i); if (!t) continue; const r=xlApply(t,C,P), t2={...t,cs:r.cs,inv:r.inv}, x=r.rep;
         h+=`<div class="fx-card"><b>${esc(C.name||C.sheet)}</b> <span class="meta">→ ${pick[i]==="+new"?"新棋子 ":""}${esc(t.name)}</span>`;
-        if (P.num){ h+=rowsHtml(t,t2)+`<p class="hint">角色卡加值 ${Object.keys(C.xb).length} 條${Object.values(C.xb).some(q=>q.opt)?`（其中 ${Object.values(C.xb).filter(q=>q.opt).length} 條有條件，先關著）`:""}</p>`;
+        if (P.num){ h+=rowsHtml(t,t2)+`<p class="hint">角色卡加值 ${Object.keys(C.xb).length} 條${Object.values(C.xb).some(q=>q.opt)?`（其中 ${Object.values(C.xb).filter(q=>q.opt).length} 條有條件，先關著）`:""}${Object.values(C.xb).some(q=>q.pOnly)?`；${Object.values(C.xb).filter(q=>q.pOnly).length} 條只在格擋時算`:""}</p>`;
           if (x.cover.length) h+=`<p class="hint">網站上的技能已經有，不重複算：${esc(x.cover.join("、"))}</p>`; if (x.zero.length) h+=`<p class="hint">你手填的修正會歸零，改用角色卡加值：${esc(x.zero.join("、"))}</p>`;
           if (C.todo.length) h+=`<details><summary class="hint">沒有自動帶進計算的 ${C.todo.length} 項</summary>${C.todo.map(q=>`<p class="hint">・${esc(q)}</p>`).join("")}</details>`; }
         if (P.inv) h+=`<p class="hint">裝備 ${C.items.filter(q=>q.s!=="carry"&&q.s!=="store").length}、攜帶物 ${C.items.filter(q=>q.s==="carry").length}${C.items.some(q=>q.s==="store")?`、未攜帶 ${C.items.filter(q=>q.s==="store").length}`:""}（新增 ${x.add}、更新 ${x.upd}${x.rm.length?`、移除 ${x.rm.length}：${esc(x.rm.join("、"))}`:""}）</p>`;
@@ -5520,7 +5534,7 @@ function openXlImport(presetId){
   async function load(f){ step="file"; msg="讀取中…"; view(); try{ const L=await xlsxOpen(f); cards=[]; bad=[]; for (const k in pick) delete pick[k]; for (const s of L){ const C=xlCard(await s.load(),s.name,s.hidden); if (C&&C.bad) bad.push(`${C.sheet}（找不到${C.why}）`); else if (C) cards.push(C); }
       if (!cards.length&&!bad.length){ msg="這個檔案裡找不到認得的角色卡。目前支援「無限恐怖 3.0」這一系列的 Excel 角色卡（有「角色名稱、屬性、衍生屬性」的那種）"; view(); return; } msg=""; auto(); step="map"; }catch(e){ msg=e&&e.message||"讀不了這個檔案"; } view(); }
   function go(){ undo=[]; done=[]; let i0=0; for (const [C,i] of sel()){ const nw=pick[i]==="+new", t=tokOf(i); if (!t||(!nw&&!canControl(t))) continue; const r=xlApply(t,C,P);
-      if (nw){ const id="pc"+uid(), n=Object.keys(S.tokens).length, p=mgSpot(n); putToken(id,jcp({name:String(t.name).slice(0,24),size:C.szk,color:PALETTE[(n+i0++)%PALETTE.length],vision:20,claimable:true,hidden:false,at:Date.now(),createdBy:S.me,x:p.x,y:p.y,...(r.cs?{cs:r.cs}:{}),inv:r.inv})); undo.push({id,nw:true}); done.push({id,n:t.name}); }
+      if (nw){ const id="pc"+uid(), n=Object.keys(S.tokens).length, p=mgSpot(n), ft=FOOT[C.szk]||1; p.x=Math.max(0,Math.min(p.x,S.cfg.cols-ft)); p.y=Math.max(0,Math.min(p.y,S.cfg.rows-ft)); putToken(id,jcp({name:String(t.name).slice(0,24),size:C.szk,color:PALETTE[(n+i0++)%PALETTE.length],vision:20,claimable:true,hidden:false,at:Date.now(),createdBy:S.me,x:p.x,y:p.y,...(r.cs?{cs:r.cs}:{}),inv:r.inv})); undo.push({id,nw:true}); done.push({id,n:t.name}); }
       else { const id=pick[i]; undo.push({id,cs:t.cs||null,inv:t.inv||null}); patchToken(id,{...(P.num&&r.cs?{cs:r.cs}:{}),...(P.inv||P.pf?{inv:r.inv}:{})}); done.push({id,n:t.name}); } }
     if (gm&&done.length) fxLog(`GM 從 Excel 導入 ${done.length} 個角色卡`); step="done"; view(); }
   m.oninput=e=>{ const n=e.target.dataset.xn; if (n!=null) nm[n]=e.target.value; };
@@ -5548,11 +5562,12 @@ function xlSheetHtml(t,who){ if (S.spec) return ""; const c=csOf(t), xl=c.xl;
   const todo=Object.values(xl.todo||{}); if (todo.length) h+=`<details><summary class="hint">卡上有、沒有自動帶進計算的 ${todo.length} 項</summary>${todo.map(q=>`<p class="hint">・${esc(q)}</p>`).join("")}</details>`;
   if (X.length){ const tg=Object.entries(bf).filter(([,b])=>b&&(bMode(b)==="passive"||bMode(b)==="toggle"));
     h+=`<h3 data-en="IMPORTED">角色卡加值</h3><p class="hint">在網站做了同一個能力，就把加值<b>搬進去</b>，不要再填一次。</p><div class="list">${X.sort((p,q)=>nz(p[1].at)-nz(q[1].at)).map(([k,x])=>{ const b=x.to&&bf[x.to];
-      return `<div class="item xl-b${xbOn(c,x)?"":" off"}"><label class="switch"><input type="checkbox" data-fx="xbo:${esc(k)}" ${xbOn(c,x)?"checked":""} ${x.to?"disabled":""} aria-label="計入"></label><span class="nm"><b>${esc(XL_NAME[x.k]||x.ty)} ${sgn(nz(x.v))}</b> ${esc(x.n||"")} <span class="meta">${esc(x.src||"")}${x.opt?"・有條件":""}</span>${x.to?`<br><span class="meta">${b?`由「${esc(b.n||"技能")}」計算${nz(x.mv)!==nz(x.v)?`（搬的時候是 ${sgn(nz(x.mv))}，卡上已改成 ${sgn(nz(x.v))}）`:""}`:"原本負責計算的技能已經刪掉了"}</span>`:""}</span>${x.to?`<button class="btn sm" data-act="fxXbBack" data-id="${esc(k)}">拿回來</button>`:`<select data-fx="xbm:${esc(k)}" aria-label="搬進技能"><option value="">搬進…</option>${tg.map(([id,q])=>`<option value="${id}">${esc(q.n||"技能")}${bMode(q)==="toggle"?"（開關）":""}</option>`).join("")}<option value="+new">＋建立新的被動</option></select>`}${x.d?`<details class="xl-n"><summary class="meta">備註</summary><div class="hint" style="white-space:pre-line">${esc(x.d)}</div></details>`:""}</div>`; }).join("")}</div>`; }
+      return `<div class="item xl-b${xbOn(c,x)?"":" off"}"><label class="switch"><input type="checkbox" data-fx="xbo:${esc(k)}" ${xbOn(c,x)?"checked":""} ${x.to?"disabled":""} aria-label="計入"></label><span class="nm"><b>${esc(xbNm(x))}</b> ${esc(x.n||"")} <span class="meta">${esc(x.src||"")}${x.tg==="def"&&(x.k==="o2"||x.k==="o3")&&x.ty!==x.src?"・"+esc(x.ty):""}${x.opt?"・有條件":""}${x.pOnly?"・只在格擋時":""}</span>${x.to?`<br><span class="meta">${b?`由「${esc(b.n||"技能")}」計算${nz(x.mv)!==nz(x.v)?`（搬的時候是 ${sgn(nz(x.mv))}，卡上已改成 ${sgn(nz(x.v))}）`:""}`:"原本負責計算的技能已經刪掉了"}</span>`:""}</span>${x.to?`<button class="btn sm" data-act="fxXbBack" data-id="${esc(k)}">拿回來</button>`:`<select data-fx="xbm:${esc(k)}" aria-label="搬進技能"><option value="">搬進…</option>${tg.map(([id,q])=>`<option value="${id}">${esc(q.n||"技能")}${bMode(q)==="toggle"?"（開關）":""}</option>`).join("")}<option value="+new">＋建立新的被動</option></select>`}${x.d?`<details class="xl-n"><summary class="meta">備註</summary><div class="hint" style="white-space:pre-line">${esc(x.d)}</div></details>`:""}</div>`; }).join("")}</div>`; }
   return h; }
 function xbMove(who,k,to){ const t=S.tokens[who], cs=jcp(t.cs), x=(cs.xb||{})[k]; if (!x||x.to) return; cs.bf=cs.bf||{};
-  if (to==="+new"){ to=uid(); x.nw=true; cs.bf[to]={n:String(x.n||`${XL_NAME[x.k]||x.ty}${sgn(nz(x.v))}`).slice(0,20),mode:"passive",act:"none",at:Date.now(),eff:{}}; } const b=cs.bf[to]; if (!b) return;
-  const te=uid(); b.eff={...(b.eff||{}),[te]:{tg:x.tg,v:nz(x.v),ty:BTYPES.includes(x.ty)?x.ty:"無名",at:Date.now()}}; Object.assign(x,{to,te,mv:nz(x.v)}); delete x.off; delete x.auto;
+  if (to==="+new"){ to=uid(); x.nw=true; cs.bf[to]={n:String(x.n||xbNm(x)).slice(0,20),mode:"passive",act:"none",at:Date.now(),eff:{},...(x.pOnly?{pOnly:true}:{})}; } const b=cs.bf[to]; if (!b) return;
+  if (!!b.pOnly!==!!x.pOnly){ toast(x.pOnly?"這條只在格擋時生效，請搬到有勾「只在格擋時生效」的技能，或建立新的":"那個技能只在格擋時生效，這條是一直有的，請搬到別的技能"); return; }
+  const te=uid(); b.eff={...(b.eff||{}),[te]:{tg:x.tg,...(x.a?{a:x.a}:{}),v:nz(x.v),ty:BTYPES.includes(x.ty)?x.ty:"無名",at:Date.now()}}; Object.assign(x,{to,te,mv:nz(x.v)}); delete x.off; delete x.auto;
   patchCs(who,cs); toast(`已搬進「${b.n}」`); }
 function xbClick(a,id,who,t){ const cs=jcp(t.cs), x=(cs.xb||{})[id];
   if (a==="fxXbOff"){ if (!x) return; x.off=true; patchCs(who,cs); return; }
