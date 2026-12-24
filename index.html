@@ -57,9 +57,30 @@ header .sp{flex:1}
 canvas{display:block;width:100%;height:100%}
 #hud{position:absolute;left:12px;top:12px;pointer-events:none;display:flex;flex-direction:column;gap:6px;align-items:flex-start;z-index:4}
 #hud .fogchip{pointer-events:auto;cursor:pointer;font:inherit;font-size:12px;padding:4px 10px;border-radius:999px;border:1px solid transparent;box-shadow:var(--shadow)}
+#hud .fogchip .sm{display:none}
+@media (max-width:620px){#hud .fogchip .lg{display:none} #hud .fogchip .sm{display:inline} #hud .fogchip{white-space:nowrap}}
 #hud .fogchip.on{background:#2f5d8a;color:#fff}
 #hud .fogchip.pv{background:#c0392b;color:#fff}
-#hud .fogchip.off{background:var(--chip);color:var(--ink);opacity:.75}
+#hud .fogchip.off{background:var(--chip);color:var(--ink);opacity:.85}
+#hud .fogchip.off:hover{opacity:1;border-color:var(--brass)}
+#turnBar{position:absolute;left:12px;top:12px;max-height:calc(100% - 88px);width:230px;overflow-y:auto;scrollbar-width:none;display:flex;flex-direction:column;gap:5px;align-items:flex-start;z-index:4;pointer-events:none;padding:2px}
+#turnBar.gm{top:50px;max-height:calc(100% - 126px)}
+#turnBar::-webkit-scrollbar{display:none}
+#turnBar .rd{font-size:12px;font-weight:700;color:#f3efe2;background:rgba(12,18,17,.72);border-radius:99px;padding:2px 10px;margin-bottom:2px}
+#turnBar .tb{pointer-events:auto;flex:none;display:flex;align-items:center;gap:8px;padding:0;border:0;background:none;font:inherit;color:#f3efe2;cursor:pointer;text-align:left}
+#turnBar .tb:disabled{cursor:default}
+#turnBar .pic{display:flex;flex-direction:column;align-items:center;gap:3px;width:46px}
+#turnBar .av{width:34px;height:34px;border-radius:9px;overflow:hidden;display:grid;place-items:center;font-size:15px;font-weight:700;line-height:1;color:#fffdf5;border:2px solid rgba(12,18,17,.85);box-shadow:0 2px 8px rgba(0,0,0,.45);text-shadow:0 1px 2px rgba(0,0,0,.8);opacity:.82;transition:opacity .15s}
+#turnBar .av img{width:100%;height:100%;object-fit:cover;display:block}
+#turnBar .hp{display:flex;width:34px;height:4px;background:#0a0f0f;border-radius:2px;overflow:hidden}
+#turnBar .hp i{display:block;height:100%}
+#turnBar .lb{font-size:13px;font-weight:600;max-width:160px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;background:rgba(12,18,17,.82);border-radius:99px;padding:3px 11px;opacity:0;transition:opacity .12s}
+#turnBar .tb:hover .lb,#turnBar .tb:focus-visible .lb,#turnBar .now .lb{opacity:1}
+#turnBar .tb:hover .av,#turnBar .now .av{opacity:1}
+#turnBar .now .av{width:44px;height:44px;border-color:var(--brass-2);box-shadow:0 0 0 2px rgba(12,18,17,.8),0 0 14px rgba(240,202,104,.45)}
+#turnBar .now .hp{width:44px}
+#turnBar .now .lb{border:1px solid rgba(216,173,66,.5)}
+#turnBar .out .av{filter:grayscale(1);opacity:.4}
 .tag{background:rgba(12,18,17,.82);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);color:#f3efe2;padding:6px 12px;border-radius:99px;font-size:13px;border:1px solid rgba(216,173,66,.38);box-shadow:0 6px 20px rgba(0,0,0,.35);display:inline-flex;align-items:center;gap:7px}
 #hud .tag::before{content:"";width:7px;height:7px;border-radius:50%;background:var(--brass-2);box-shadow:0 0 8px var(--brass-2);animation:pulseDot 1.8s ease-in-out infinite}
 @keyframes pulseDot{0%,100%{opacity:1;transform:scale(1)}50%{opacity:.45;transform:scale(.78)}}
@@ -249,20 +270,25 @@ input[type=color]{width:40px;height:34px;padding:0;border:1px solid var(--line);
 #moreMenu .hbtn[aria-pressed="true"]{background:var(--brass);color:var(--brass-ink)}
 #tools{justify-content:center;gap:6px;padding:7px 10px}
 @media (max-width:520px){#tools{justify-content:space-around;gap:2px;padding:6px 4px} .tool{min-width:42px;padding:5px 2px;font-size:11px}}
-#toolPop{position:absolute;left:50%;transform:translateX(-50%);bottom:calc(68px + env(safe-area-inset-bottom,0px));background:var(--panel);backdrop-filter:var(--glass);-webkit-backdrop-filter:var(--glass);border:1px solid rgba(216,173,66,.4);border-radius:14px;box-shadow:var(--shadow);padding:8px;display:none;gap:4px;flex-wrap:wrap;justify-content:center;max-width:calc(100% - 20px);z-index:12}
-#toolPop.open{display:flex;animation:sheetIn .14s ease-out}
+#toolPop{position:absolute;left:50%;transform:translateX(-50%);bottom:calc(68px + env(safe-area-inset-bottom,0px));background:var(--panel);backdrop-filter:var(--glass);-webkit-backdrop-filter:var(--glass);border:1px solid rgba(216,173,66,.4);border-radius:14px;box-shadow:var(--shadow);padding:8px;display:none;gap:4px;flex-wrap:wrap;justify-content:center;width:max-content;max-width:calc(100% - 20px);z-index:12}
+#toolPop.open{display:flex;animation:popIn .14s ease-out}
+@keyframes popIn{from{opacity:0}to{opacity:1}}
 #toolPop .tool{min-width:58px}
 #sheet.full{max-height:88%}
 .sheet-exp{border:0;background:none;color:var(--ink-2);font-size:17px;line-height:1;cursor:pointer;padding:4px 7px;border-radius:6px}
 .sheet-exp:hover{background:var(--chip);color:var(--ink)}
 @media (min-width:820px){.sheet-exp{display:none}}
-@media (max-width:620px){#selbar .hint{display:none} #selbar{padding:5px 6px 5px 10px;gap:4px} #selbar .btn{padding:6px 9px;font-size:13px}}
+#btnHome{padding:6px 8px;display:grid;place-items:center;flex:none}
+#selbar.paint{flex-wrap:wrap}
+#selbar.paint .btn[aria-pressed="true"]{background:var(--brass);color:var(--brass-ink);border-color:var(--brass);font-weight:700}
+@media (max-width:620px){#selbar.paint{max-width:calc(100% - 80px)} #selbar.paint .nm{display:none} #selbar .hint{display:none} #selbar{padding:5px 6px 5px 10px;gap:4px} #selbar .btn{padding:6px 9px;font-size:13px}}
 #zoom button[data-act="center"]{font-size:16px}
 </style>
 </head>
 <body>
 <div id="app">
   <header>
+    <button class="hbtn" id="btnHome" aria-label="回首頁（房間列表）" title="回首頁（房間列表）" hidden><svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true"><path d="M4 11.5L12 4.5l8 7M6.5 10v9.5h11V10M10 19.5v-5h4v5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
     <h1 id="title">戰術地圖</h1>
     <span id="role" class="role solo">單機</span>
     <button id="floorTag" class="role floor" hidden></button>
@@ -286,10 +312,11 @@ input[type=color]{width:40px;height:34px;padding:0;border:1px solid var(--line);
   <div id="stage">
     <canvas id="cv"></canvas>
     <div id="hud"></div>
+    <div id="turnBar" role="group" aria-label="先攻順序" hidden></div>
     <div id="status" class="tag" hidden></div>
     <div id="music" hidden><button id="muFab" aria-label="音樂播放器">♪</button><div id="muCard" role="region" aria-label="音樂播放器"><div class="mu-top"><span id="muTitle"></span><span class="mu-kind" id="muKind"></span><button class="btn" id="muMin" aria-label="收起播放器" style="padding:2px 9px">–</button></div><div id="muEmbed"></div><div id="muCtl"></div></div></div>
     <div id="selbar" role="toolbar" aria-label="選取的棋子"></div>
-    <div id="zoom"><button data-z="1.25" aria-label="放大">+</button><button data-z="0.8" aria-label="縮小">−</button><button data-act="center" aria-label="地圖置中" title="地圖置中">⌖</button></div>
+    <div id="zoom"><button data-z="1.25" aria-label="放大">+</button><button data-z="0.8" aria-label="縮小">−</button><button data-act="center" aria-label="看全圖，再按一次回到棋子" title="看全圖（再按一次回到棋子）">⌖</button></div>
   </div>
   <div id="toolPop" role="menu" aria-label="子工具"></div>
   <nav id="tools" aria-label="工具"></nav>
@@ -827,6 +854,28 @@ function gridLines(){
   gridCache.lines=[...map.entries()];
   return gridCache.lines;
 }
+/* 地圖外的背景：把底圖縮小、模糊後鋪滿整個畫面。
+   玩家有看不到的地方時（迷霧、隱藏區域、挖空的格子）只用平均色，避免從背景看出地形 */
+const ambCache={key:"",img:null};
+function ambient(){
+  if (!bgImg) return null;
+  const {cols,rows}=S.cfg, b=bgBox(), full=(S.isGM&&!S.preview) || !(fogActive() || hasVoid() || (S.cfg.areas && hiddenCells().indexOf(1)>=0));
+  const key=[bgData?bgData.length:0,cols,rows,b.x,b.y,b.w,b.h,full].join("|");
+  if (ambCache.key===key) return ambCache.img;
+  ambCache.key=key; ambCache.img=null;
+  try{
+    const W=64, H=36, c=document.createElement("canvas"); c.width=W; c.height=H; const x=c.getContext("2d",{willReadFrequently:true});
+    x.fillStyle="#24302d"; x.fillRect(0,0,W,H); x.drawImage(bgImg,b.x*W/cols,b.y*H/rows,b.w*W/cols,b.h*H/rows);
+    const im=x.getImageData(0,0,W,H), d=im.data;
+    if (!full){ const m=[0,0,0], n=W*H; for (let i=0;i<d.length;i+=4) for (let k=0;k<3;k++) m[k]+=d[i+k]; for (let i=0;i<d.length;i+=4) for (let k=0;k<3;k++) d[i+k]=m[k]/n; }
+    else { const r=3, tmp=new Float32Array(W*H);
+      for (let k=0;k<3;k++) for (let pass=0;pass<3;pass++){
+        for (let y=0;y<H;y++) for (let q=0;q<W;q++){ let v=0; for (let o=-r;o<=r;o++) v+=d[(y*W+clamp(q+o,0,W-1))*4+k]; tmp[y*W+q]=v/(2*r+1); }
+        for (let y=0;y<H;y++) for (let q=0;q<W;q++){ let v=0; for (let o=-r;o<=r;o++) v+=tmp[clamp(y+o,0,H-1)*W+q]; d[(y*W+q)*4+k]=v/(2*r+1); } } }
+    x.putImageData(im,0,0); ambCache.img=c;
+  }catch(e){ console.warn(e); }
+  return ambCache.img;
+}
 function setBgData(data){ if (data===bgData) return; bgData=data; bgImg=null; if(!data){ draw(); return; } const im=new Image(); im.onload=()=>{ bgImg=im; draw(); }; im.src=data; }
 function bgBox(){ // 底圖在格子座標中的位置；沒設定寬度時沿用舊版「拉伸填滿」
   const c=S.bgDraft||S.cfg, {cols,rows}=S.cfg;
@@ -880,11 +929,13 @@ function paint(){
   ctx.setTransform(d,0,0,d,0,0);
   ctx.fillStyle=getComputedStyle(document.documentElement).getPropertyValue("--table").trim()||"#0d1413";
   ctx.fillRect(0,0,W,H);
+  const amb=ambient();
+  if (amb){ ctx.save(); ctx.imageSmoothingEnabled=true; ctx.imageSmoothingQuality="high"; ctx.drawImage(amb,0,0,W,H); ctx.fillStyle="rgba(8,13,13,.3)"; ctx.fillRect(0,0,W,H); ctx.restore(); }
   if (tableImg.complete && tableImg.naturalWidth){
     const sc=Math.max(W/tableImg.naturalWidth, H/tableImg.naturalHeight), dw=tableImg.naturalWidth*sc, dh=tableImg.naturalHeight*sc;
-    ctx.save(); ctx.globalAlpha=.42; ctx.drawImage(tableImg,(W-dw)/2,(H-dh)/2,dw,dh); ctx.restore();
+    ctx.save(); ctx.globalAlpha=amb?.12:.42; ctx.drawImage(tableImg,(W-dw)/2,(H-dh)/2,dw,dh); ctx.restore();
     const vg=ctx.createRadialGradient(W/2,H/2,Math.min(W,H)*.25,W/2,H/2,Math.max(W,H)*.75);
-    vg.addColorStop(0,"rgba(0,0,0,0)"); vg.addColorStop(1,"rgba(5,9,9,.68)");
+    vg.addColorStop(0,"rgba(0,0,0,0)"); vg.addColorStop(1,amb?"rgba(5,9,9,.5)":"rgba(5,9,9,.68)");
     ctx.fillStyle=vg; ctx.fillRect(0,0,W,H);
   }
   const {cols,rows}=S.cfg, s=S.view.s;
@@ -984,7 +1035,8 @@ function paint(){
     const g=ghosts[id], dr=S.drag&&S.drag.id===id;
     return {id,...t, x: dr?S.drag.x:(g?+g.x:t.x), y: dr?S.drag.y:(g?+g.y:t.y)};
   }).filter(tokenSeen).sort((a,b)=>(FOOT[b.size]||1)-(FOOT[a.size]||1));
-  for (const t of toks) drawToken(t, s, hitCells);
+  const gmFog=S.cfg.fog && !((!S.isGM || S.preview) && !specClear()); // GM 視角：先畫迷霧再畫棋子，迷霧裡的棋子才看得清楚
+  if (!gmFog) for (const t of toks) drawToken(t, s, hitCells);
 
   if (S.cfg.fog){
     const vis=visibleCells();
@@ -994,13 +1046,22 @@ function paint(){
       ctx.fill();
       for (const t of toks) if (t.ownerId===S.me) drawToken(t,s,hitCells);
     } else {
-      ctx.fillStyle="rgba(10,14,16,.34)"; ctx.beginPath(); let anyHid=false;
-      for(let i=0;i<vis.length;i++) if(!vis[i]){ anyHid=true; ctx.rect((i%cols)*s,((i/cols)|0)*s,s,s); }
-      ctx.fill();
-      if (anyHid){ ctx.save(); ctx.clip(); ctx.strokeStyle="rgba(255,255,255,.13)"; ctx.lineWidth=1; ctx.beginPath(); const W=cols*s, H=rows*s, st=Math.max(6,s/3); for (let d=-H; d<W; d+=st){ ctx.moveTo(d,H); ctx.lineTo(d+H,0); } ctx.stroke(); ctx.restore(); }
+      const hid=(x,y)=>x>=0&&y>=0&&x<cols&&y<rows&&!vis[y*cols+x]&&!isVoid(x,y), open=(x,y)=>x>=0&&y>=0&&x<cols&&y<rows&&!!vis[y*cols+x]&&!isVoid(x,y);
+      const area=new Path2D(), edge=new Path2D(); let anyHid=false;
+      for (let y=0;y<rows;y++) for (let x=0;x<cols;x++) if (hid(x,y)){ anyHid=true;
+        const x0=Math.round(x*s), y0=Math.round(y*s), x1=Math.round((x+1)*s), y1=Math.round((y+1)*s); area.rect(x0,y0,x1-x0,y1-y0);
+        if (open(x,y-1)){ edge.moveTo(x0,y0); edge.lineTo(x1,y0); } if (open(x,y+1)){ edge.moveTo(x0,y1); edge.lineTo(x1,y1); }
+        if (open(x-1,y)){ edge.moveTo(x0,y0); edge.lineTo(x0,y1); } if (open(x+1,y)){ edge.moveTo(x1,y0); edge.lineTo(x1,y1); } }
+      if (anyHid){
+        ctx.fillStyle="rgba(13,20,42,.6)"; ctx.fill(area);
+        ctx.save(); ctx.clip(area); ctx.strokeStyle="rgba(170,200,255,.2)"; ctx.lineWidth=2; ctx.beginPath(); const W=cols*s, H=rows*s, st=clamp(s*.6,12,28); for (let d=-H; d<W; d+=st){ ctx.moveTo(d,H); ctx.lineTo(d+H,0); } ctx.stroke(); ctx.restore();
+        ctx.save(); ctx.lineCap="square"; ctx.strokeStyle="rgba(8,12,20,.75)"; ctx.lineWidth=6; ctx.stroke(edge); ctx.strokeStyle="#9fd4ff"; ctx.lineWidth=2.5; ctx.stroke(edge); ctx.restore();
+      }
+      for (const t of toks) drawToken(t, s, hitCells);
     }
   }
   drawAreas(s, toks, hitCells);
+  if (S.tool==="reveal" && S.isGM && !S.preview && S.cfg.reveal){ const rv=ensureBits(S.cfg.reveal); ctx.fillStyle="rgba(255,214,102,.2)"; ctx.beginPath(); for (let i=0;i<rv.length;i++) if (rv.charCodeAt(i)===49) ctx.rect((i%cols)*s,((i/cols)|0)*s,s,s); ctx.fill(); }
   if (S.paint){ ctx.fillStyle = S.paint.mode==="shape" ? (S.paint.value?"rgba(120,220,140,.5)":"rgba(230,80,70,.5)") : S.paint.mode==="area" ? (S.paint.value?hexA((S.cfg.areas?.[S.areaSel]?.color)||"#7fb8ff",.45):"rgba(0,0,0,.4)") : S.paint.mode==="walls" ? (S.paint.value?"rgba(20,20,20,.6)":"rgba(255,255,255,.25)") : (S.paint.value?"rgba(255,230,140,.35)":"rgba(0,0,0,.45)");
     for (const k of S.paint.cells){ const [x,y]=k.split(",").map(Number); ctx.fillRect(x*s,y*s,s,s); } }
   {
@@ -1027,6 +1088,7 @@ function paint(){
     pill(cx, cy-r-16, gesture.bindTo?`放開即綁定到 ${tk.name}`:`綁定中 ${Math.ceil(3-frac*3)} 秒`);
   }
   if (S.ruler){ const r=S.ruler; lineLabel((r.x0+.5)*s,(r.y0+.5)*s,(r.x1+.5)*s,(r.y1+.5)*s, fmtM(gridDist(r.x1-r.x0,r.y1-r.y0))); }
+  if (S.paint){ const P=S.paint; pill((P.lx+.5)*s, P.ly*s-16, paintLabel(P)); }
   if (S.draft){ const t=S.draft; const [lx,ly]= t.shape==="rect"?[(Math.max(t.x0,t.x1)+1)*s,(Math.max(t.y0,t.y1)+1)*s]:[t.ox*s,t.oy*s-14]; pill(lx,ly,tplLabel(t)); }
   ctx.restore();
   renderSelbar();
@@ -1214,6 +1276,20 @@ function drawToken(t,s,hitCells){
 
 /* ============ 互動 ============ */
 const pointers=new Map(); let gesture=null;
+/* 塗格子的方式：box=拉方框、1／3=筆刷寬度；每個工具各記各的 */
+const PAINT_TOOLS={walls:"牆壁",reveal:"揭露區",shape:"地形",area:"區域"}, paintHow={walls:"1",reveal:"box",shape:"1",area:"box"};
+const isPaintTool=()=>S.isGM && !!PAINT_TOOLS[S.tool];
+function paintStart(mode,value,x,y){ S.paint={mode,value,how:paintHow[mode]||"1",x0:x,y0:y,lx:x,ly:y,cells:new Set()}; gesture={type:"paint"}; paintTo(x,y); }
+function paintTo(x,y){
+  const P=S.paint, {cols,rows}=S.cfg, m=P.mode==="shape"?MAX_GRID-1:0; x=clamp(x,-m,cols-1+m); y=clamp(y,-m,rows-1+m);
+  const add=(a,b)=>{ if (a>=-m&&b>=-m&&a<cols+m&&b<rows+m) P.cells.add(a+","+b); };
+  if (P.how==="box"){ if (P.cells.size && x===P.lx && y===P.ly) return; P.cells=new Set(); for (let b=Math.min(y,P.y0);b<=Math.max(y,P.y0);b++) for (let a=Math.min(x,P.x0);a<=Math.max(x,P.x0);a++) add(a,b); }
+  else { const r=P.how==="3"?1:0, n=Math.max(1,Math.abs(x-P.lx),Math.abs(y-P.ly)); // 補滿兩次移動之間的格子，畫快也不會斷線
+    for (let i=0;i<=n;i++){ const a=Math.round(P.lx+(x-P.lx)*i/n), b=Math.round(P.ly+(y-P.ly)*i/n); for (let v=-r;v<=r;v++) for (let u=-r;u<=r;u++) add(a+u,b+v); } }
+  P.lx=x; P.ly=y; draw();
+}
+function paintLabel(P){ const W={walls:["加上牆壁","拆掉牆壁"],reveal:["揭露","蓋回迷霧"],shape:["加上格子","挖掉格子"],area:["加入區域","移出區域"]}[P.mode][P.value?0:1]; return P.how==="box"?`${W} ${Math.abs(P.lx-P.x0)+1}×${Math.abs(P.ly-P.y0)+1}`:W; }
+function revealAll(on){ const old=S.cfg.reveal||""; patchCfg({reveal:on?"1".repeat(S.cfg.cols*S.cfg.rows):""}); toast(on?"已揭露整張地圖":"已蓋回：玩家只看得到棋子視野內的地方", {label:"復原", fn:()=>patchCfg({reveal:old})}); }
 function hitToken(wx,wy){
   const list=Object.entries(S.tokens).filter(([,t])=>tokenSeen(t)).sort((a,b)=>(FOOT[a[1].size]||1)-(FOOT[b[1].size]||1));
   const minR = 20 / S.view.s;
@@ -1291,13 +1367,13 @@ cv.addEventListener("pointerdown", e => {
       S.draft={shape:tool,ox,oy,ang:0,len:S.cfg.meters,spread:S.coneAngle,width:1,color}; }
     gesture={type:"tpl",sx:wx,sy:wy,moved:false}; draw(); return;
   }
-  if (tool==="shape" && S.isGM){ const x=Math.floor(wx), y=Math.floor(wy); S.paint={mode:"shape",value:!inMap(x,y),cells:new Set([x+","+y])}; gesture={type:"paint"}; draw(); return; }
+  if (tool==="shape" && S.isGM){ const x=Math.floor(wx), y=Math.floor(wy); paintStart("shape",!inMap(x,y),x,y); return; }
   if (tool==="area" && S.isGM){ const a=S.cfg.areas&&S.cfg.areas[S.areaSel], x=Math.floor(wx), y=Math.floor(wy), {cols,rows}=S.cfg;
     if (!a || x<0||y<0||x>=cols||y>=rows){ gesture=panG(e); return; }
-    S.paint={mode:"area",value:!bitGet(ensureBits(a.bits),y*cols+x),cells:new Set([x+","+y])}; gesture={type:"paint"}; draw(); return; }
+    paintStart("area",!bitGet(ensureBits(a.bits),y*cols+x),x,y); return; }
   if ((tool==="walls"||tool==="reveal") && S.isGM){
     const x=Math.floor(wx), y=Math.floor(wy), {cols,rows}=S.cfg; if(x<0||y<0||x>=cols||y>=rows){ gesture=panG(e); return; }
-    S.paint={mode:tool,value:!bitGet(ensureBits(S.cfg[tool]),y*cols+x),cells:new Set([x+","+y])}; gesture={type:"paint"}; draw(); return;
+    paintStart(tool,!bitGet(ensureBits(S.cfg[tool]),y*cols+x),x,y); return;
   }
   gesture=panG(e);
 });
@@ -1364,8 +1440,7 @@ cv.addEventListener("pointermove", e => {
     if (gesture.moved) SFX.aim();
     draw(); return;
   }
-  if (gesture.type==="paint" && S.paint){ const x=Math.floor(wx), y=Math.floor(wy), {cols,rows}=S.cfg;
-    if (S.paint.mode==="shape" ? (x>-MAX_GRID&&y>-MAX_GRID&&x<cols+MAX_GRID&&y<rows+MAX_GRID) : (x>=0&&y>=0&&x<cols&&y<rows)){ S.paint.cells.add(x+","+y); draw(); } }
+  if (gesture.type==="paint" && S.paint) paintTo(Math.floor(wx),Math.floor(wy));
 });
 function endPointer(e){
   pointers.delete(e.pointerId);
@@ -1470,6 +1545,10 @@ function myColor(){ const mine=Object.values(S.tokens).find(t=>t.ownerId===S.me)
 /* ============ 選取列 / 縮放 ============ */
 let selbarKey="";
 function renderSelbar(){
+  $("#selbar").classList.toggle("paint",isPaintTool());
+  if (isPaintTool()){ const how=paintHow[S.tool], k=["pt",S.tool,how].join("|"); if (k===selbarKey) return; selbarKey=k; const el=$("#selbar");
+    el.innerHTML=`<span class="nm">${PAINT_TOOLS[S.tool]}</span>${[["box","方框"],["1","筆刷"],["3","大筆刷"]].map(([v,n])=>`<button class="btn" data-sb="how" data-v="${v}" aria-pressed="${how===v}">${n}</button>`).join("")}${S.tool==="reveal"?`<button class="btn" data-sb="revAll">全部揭露</button><button class="btn" data-sb="revNone">全部蓋回</button>`:""}<button class="btn primary" data-sb="bgDone">完成</button>`;
+    el.classList.add("open"); return; }
   const t=S.sel && S.tokens[S.sel];
   const tp=!t && S.selTpl && S.templates[S.selTpl];
   const ar=!t && !tp && S.selArrow && S.arrows[S.selArrow];
@@ -1496,6 +1575,9 @@ function renderSelbar(){
 }
 $("#selbar").addEventListener("click", e=>{ const b=e.target.closest("button"); if(!b) return;
   if (b.dataset.sb==="bgUp"||b.dataset.sb==="bgDown"){ const r=cv.getBoundingClientRect(), [ax,ay]=s2w(r.width/2,r.height/2); bgScale(b.dataset.sb==="bgUp"?1.02:1/1.02,ax,ay); renderPanel(); }
+  if (b.dataset.sb==="how"){ paintHow[S.tool]=b.dataset.v; draw(); }
+  if (b.dataset.sb==="revAll") revealAll(true);
+  if (b.dataset.sb==="revNone") revealAll(false);
   if (b.dataset.sb==="bgDone"){ S.tool="select"; renderTools(); draw(); }
   if (b.dataset.sb==="char" && S.sel) openCharProfile(S.sel);
   if (b.dataset.sb==="detail") openSheet("token");
@@ -1510,7 +1592,7 @@ $("#selbar").addEventListener("click", e=>{ const b=e.target.closest("button"); 
   if (b.dataset.sb==="tplColor" && S.selTpl){ const cur=(S.templates[S.selTpl]?.color||"").toLowerCase(), i=FX_COLORS.findIndex(([h])=>h===cur); setTplColor(S.selTpl, FX_COLORS[(i+1)%FX_COLORS.length][0]); draw(); }
   if (b.dataset.sb==="mvNo"){ S.movePrev=null; draw(); } });
 $("#zoom").addEventListener("click", e=>{ const b=e.target.closest("button"); if(!b) return;
-  if (b.dataset.act==="center"){ fitView(); return; }
+  if (b.dataset.act==="center"){ const f=fitTarget(), v=S.view; if (f && Math.abs(f.s-v.s)<.5 && Math.abs(f.x-v.x)<2 && Math.abs(f.y-v.y)<2) frameView(); else fitView(); return; }
   const r=cv.getBoundingClientRect(), ns=clamp(S.view.s*(+b.dataset.z),8,140), q=ns/S.view.s, cx=r.width/2, cy=r.height/2;
   S.view.x=cx-(cx-S.view.x)*q; S.view.y=cy-(cy-S.view.y)*q; S.view.s=ns; draw(); });
 
@@ -1570,6 +1652,7 @@ function onToolBtnClick(b){
   if (b.dataset.tool){
     const t=b.dataset.tool;
     if (t==="area" && !(S.cfg.areas&&S.cfg.areas[S.areaSel])){ closeToolPop(); openSheet("map"); toast("先在面板「房間區域」新增或選擇一個區域"); return; }
+    if (t==="reveal"){ if (!S.cfg.fog) toast("迷霧現在是關的，玩家本來就看得到全圖", {label:"開啟迷霧", fn:()=>{ patchCfg({fog:true}); setRole(); updateHud(); }}); else toast("從暗處開始拉＝揭露；從黃色（已揭露）處開始拉＝蓋回"); }
     if (t==="shape") toast("從地圖內開始塗＝挖掉格子；從外面空白處開始塗＝加上格子");
     if (t==="pat" && (S.tool==="pat" || !S.patterns[S.patSel])){ S.tool="pat"; closeToolPop(); renderTools(); openPatPanel(); return; }
     if (t==="pat") toast(`「${S.patterns[S.patSel].name}」：點格子或自己的棋子放置，按住拖曳轉方向（8 方向）。再按一次「自訂」換範圍`);
@@ -1600,14 +1683,26 @@ document.addEventListener("pointerdown", e => {
   if (openToolGrp && !e.target.closest("#tools,#toolPop")) closeToolPop();
   const mm=$("#moreMenu"); if (mm && mm.classList.contains("open") && !e.target.closest("#moreWrap")){ mm.classList.remove("open"); $("#btnMore").setAttribute("aria-expanded","false"); }
 });
-function fitView(){
-  const r=cv.getBoundingClientRect(), {cols,rows}=S.cfg; if(!r.width) return;
+function fitTarget(){
+  const r=cv.getBoundingClientRect(), {cols,rows}=S.cfg; if(!r.width) return null;
   let s=clamp(Math.min((r.width-24)/cols,(r.height-24)/rows),8,90);
   if (s<30 && r.width<700) s=30; // 手機上不要縮到太小，可再用雙指縮放
-  S.view.s=s; // 放不下時從左上角開始看（長條地圖才會從頭開始）
-  S.view.x = cols*s+24>r.width ? 12 : (r.width-cols*s)/2;
-  S.view.y = rows*s+24>r.height ? 12 : (r.height-rows*s)/2; draw();
+  return {s, x: cols*s+24>r.width ? 12 : (r.width-cols*s)/2, y: rows*s+24>r.height ? 12 : (r.height-rows*s)/2}; // 放不下時從左上角開始看（長條地圖才會從頭開始）
 }
+function fitView(){ const v=fitTarget(); if (!v) return; Object.assign(S.view,v); draw(); }
+/* 對準棋子：GM 框住場上所有棋子，玩家框住自己和看得到的隊友 */
+function frameView(){
+  const fit=fitTarget(); if (!fit) return;
+  const r=cv.getBoundingClientRect(), {cols,rows}=S.cfg, seen=Object.values(S.tokens).filter(tokenSeen), own=S.isGM?[]:seen.filter(t=>t.ownerId===S.me);
+  const inL=$("#turnBar").hidden?0:64, W=r.width-inL, H=r.height;
+  const box=L=>{ let x0=1e9,y0=1e9,x1=-1e9,y1=-1e9; for (const t of L){ const f=FOOT[t.size]||1; x0=Math.min(x0,t.x); y0=Math.min(y0,t.y); x1=Math.max(x1,t.x+f); y1=Math.max(y1,t.y+f); } return {x0,y0,x1,y1,s:Math.min(W/(x1-x0+3),H/(y1-y0+3))}; };
+  const L=own.length?seen.filter(t=>t.ownerId):seen; if (!L.length){ fitView(); return; }
+  let b=box(L); if (own.length && b.s<30) b=box(own); // 隊友太分散：對準自己就好
+  const s=clamp(b.s,fit.s,Math.max(fit.s,56));
+  const put=(c,len,lo,size)=>len*s+24<=size ? lo+(size-len*s)/2 : clamp(lo+size/2-c*s, lo+size-12-len*s, lo+12);
+  Object.assign(S.view,{s, x:put((b.x0+b.x1)/2,cols,inL,W), y:put((b.y0+b.y1)/2,rows,0,H)}); draw();
+}
+function tryFrame(){ if (!S.wantFrame || !S.cfgReady || !S.tokensReady || $("#gate").classList.contains("open")) return; S.wantFrame=false; updateHud(); frameView(); }
 function addToken(){ if (S.spec){ toast("觀戰中不能新增棋子"); return; }
   const r=cv.getBoundingClientRect(); let [wx,wy]=s2w(r.width/2,r.height/2);
   const n=Object.keys(S.tokens).length;
@@ -2698,7 +2793,7 @@ async function switchFloor(fid){
   S.cfg=ncfg; S.tokens=tgt.tokens||{}; S.templates=tgt.templates||{}; S.arrows=tgt.arrows||{}; S.sel=null; S.selTpl=null; S.selArrow=null; S.movePrev=null;
   const fl={...S.floors}; delete fl[fid]; fl[curId]=snap; S.floors=fl;
   await w(ref(R).update(JSON.parse(JSON.stringify({[`floors/${curId}`]:snap, [`floors/${fid}`]:null, cfg:ncfg, tokens:S.tokens, templates:S.templates, arrows:S.arrows}))));
-  gridCache.key=""; visCache.key=null; renderFloorTag(); fitView(); renderTools(); renderPanel(); draw(); toast(`已切換到「${ncfg.floorName}」，所有人都跟著移動`);
+  gridCache.key=""; visCache.key=null; renderFloorTag(); frameView(); renderTools(); renderPanel(); draw(); toast(`已切換到「${ncfg.floorName}」，所有人都跟著移動`);
 }
 async function addFloor(){
   const all=floorsAll(); const r=await dialog({title:"新增樓層", text:"新樓層會用目前的格子大小，之後可以另外套用底圖或範本。", fields:[{id:"n",label:"名稱",value:`${all.length+1}F`,max:16}]}); if (!r) return;
@@ -3180,18 +3275,38 @@ function combatStep(dir){
   if (dir>0) fxTurnStart((S.combat.order||[])[turn]);
   SFX.turn();
 }
-let hudLast=null;
+let hudLast=null, tbLast="", tbTurn="";
+/* 左側先攻順序條：只在戰鬥中、畫面夠寬時出現 */
+function updateTurnBar(){
+  const gmv=S.isGM&&!S.preview, el=$("#turnBar"), c=S.combat, order=c.order||[], on=order.length>0 && cv.clientWidth>=900 && !$("#gate").classList.contains("open");
+  if (!on){ if (!el.hidden){ el.hidden=true; tbLast=""; tbTurn=""; } return false; }
+  const rows=order.map((e,i)=>({e,i,now:i===c.turn})).filter(({e,now})=>gmv||now||!entryHidden(e)).map(({e,now})=>{
+    const t=entryTok(e), here=!!(e.tid&&S.tokens[e.tid]), q=entryHidden(e)&&!gmv, see=!q&&(gmv||(here&&tokenSeen(t)));
+    const hp=!q&&t&&t.cs&&canSeeStats(t)?hpOf(t):null;
+    return {now, id:here&&!q?e.tid:"", nm:q?"？？？":entryName(e), col:q||!t?"#59625f":t.color||"#3f8f96", im:see&&t&&t.img?tokImg(t.img):null, img:t&&t.img, mine:!q&&isMineEntry(e), hid:entryHidden(e)&&gmv,
+      hp:hp&&hp.max>0?[hp.ok,hp.b,hp.l,hp.a].map(n=>Math.round(n/hp.max*100)):null, out:!!(hp&&hpState(hp).k==="dead")}; });
+  const key=JSON.stringify([c.round,S.isGM,rows.map(r=>({...r,im:r.im?r.img:""}))]);
+  if (el.hidden || key!==tbLast){ tbLast=key; const top=el.scrollTop, HC=["#4fbf6a","#e6c35a","#e0702e","#c01f1f"];
+    el.hidden=false; el.classList.toggle("gm",S.isGM);
+    el.innerHTML=`<span class="rd num">第 ${c.round||1} 輪</span>`+rows.map(r=>`<button class="tb${r.now?" now":""}${r.out?" out":""}" data-tb="${esc(r.id)}" ${r.id?"":"disabled"} aria-label="${r.now?"輪到 ":""}${esc(r.nm)}"${r.now?' aria-current="true"':""}><span class="pic"><span class="av" style="background:${esc(r.col)}">${r.im?`<img src="${esc(r.im.src)}" alt="">`:esc([...r.nm][0]||"?")}</span>${r.hp?`<span class="hp">${r.hp.map((v,i)=>v?`<i style="width:${v}%;background:${HC[i]}"></i>`:"").join("")}</span>`:""}</span><span class="lb">${esc(r.nm)}${r.mine?"（你）":""}${r.hid?"（隱藏）":""}</span></button>`).join("");
+    el.scrollTop=top;
+    const tk=(c.round||1)+":"+c.turn; if (tk!==tbTurn){ tbTurn=tk; const n=el.querySelector(".now"); if (n) el.scrollTop=n.offsetTop-el.clientHeight/2+n.offsetHeight/2; } }
+  return true;
+}
+$("#turnBar").addEventListener("click", e=>{ const b=e.target.closest("[data-tb]"), t=b&&S.tokens[b.dataset.tb]; if (!t) return; if (!tokenSeen(t)){ toast(`你現在看不到「${t.name}」在哪裡`); return; } focusToken(b.dataset.tb); });
+const fogPct={set:null,v:0};
+function fogHidden(){ const vis=visibleCells(); if (fogPct.set===vis) return fogPct.v; const {cols}=S.cfg; let n=0,h=0; for (let i=0;i<vis.length;i++) if (!isVoid(i%cols,(i/cols)|0)){ n++; if (!vis[i]) h++; } fogPct.set=vis; return fogPct.v=n?(h===n?100:h?clamp(Math.round(h/n*100),1,99):0):0; }
 function updateHud(){
-  const c=S.combat, cur=currentEntry(); let h="";
-  if ((c.order||[]).length && cur){ const nm = entryHidden(cur)&&!S.isGM ? "？？？" : entryName(cur);
+  const c=S.combat, cur=currentEntry(), bar=updateTurnBar(); let h="";
+  if (!bar && (c.order||[]).length && cur){ const nm = entryHidden(cur)&&!S.isGM ? "？？？" : entryName(cur);
     h=`<span class="tag"><span class="num">第 ${c.round||1} 輪</span>・輪到 ${esc(nm)}${isMineEntry(cur)?"（你）":""}</span>`; }
-  if (S.isGM && !$("#gate").classList.contains("open")) h+= !S.cfg.fog ? `<button class="fogchip off" data-fogchip="off">迷霧：關</button>`
+  if (S.isGM && !$("#gate").classList.contains("open")) h+= !S.cfg.fog ? `<button class="fogchip off" data-fogchip="off">迷霧：關・玩家看得到全圖<span class="lg">・點這裡開啟</span></button>`
     : S.preview ? `<button class="fogchip pv" data-fogchip="pv">👁 玩家視角中・點這裡回 GM 視角</button>`
-    : `<button class="fogchip on" data-fogchip="on">🌫 迷霧：開・斜線區玩家看不到・點這裡看玩家視角</button>`;
+    : `<button class="fogchip on" data-fogchip="on">🌫 迷霧：開・${fogHidden()?`<span class="lg">藍色斜線區</span>玩家看不到<span class="lg">（</span><span class="sm"> </span>${fogPct.v}%<span class="lg">）</span>`:`<span class="lg">目前整張圖</span>玩家都看得到`}<span class="lg">・點這裡看玩家視角</span></button>`;
   if (h!==hudLast){ hudLast=h; $("#hud").innerHTML=h; }
 }
 $("#hud").addEventListener("click", e=>{ const b=e.target.closest("[data-fogchip]"); if (!b) return;
-  if (b.dataset.fogchip==="off"){ openSheet("map"); toast("在「地圖」分頁勾選「迷霧」就會開啟"); return; }
+  if (b.dataset.fogchip==="off"){ patchCfg({fog:true}); setRole(); if (S.tab==="map") renderPanel(); updateHud(); toast("迷霧已開啟：玩家只看得到自己棋子視野內的地方", {label:"復原", fn:()=>{ patchCfg({fog:false}); setRole(); if (S.tab==="map") renderPanel(); updateHud(); }}); return; }
   S.preview=!S.preview; $("#btnPreview").setAttribute("aria-pressed",S.preview); visCache.key=null; draw(); updateHud(); });
 
 /* ============ 戰鬥模擬（無限恐怖 TRPG 2.35） ============ */
@@ -5213,7 +5328,7 @@ function setRole(){
   else if (S.isGM){ r.className="role gm"; r.textContent="GM"; }
   else if (S.spec){ r.className="role pl"; r.textContent="觀戰"; }
   else { r.className="role pl"; r.textContent="玩家"; }
-  $("#btnChar").hidden=!!S.spec; updRoster();
+  $("#btnHome").hidden=!S.room; $("#btnChar").hidden=!!S.spec; updRoster();
   $("#btnPreview").hidden=!(S.isGM && S.cfg.fog);
   $("#btnRole").hidden=!S.online; $("#btnInvite").hidden=!S.online; $("#btnTestP").hidden=!(S.online && S.isGM && !TESTP);
 }
@@ -5238,6 +5353,7 @@ $("#btnInvite").onclick=async()=>{
   catch{ dialog({title:"邀請連結", text:"複製這個網址傳給玩家：", fields:[{id:"u",label:"網址",value:url,max:2000}], ok:"好", cancel:null}); }
 };
 $("#btnRole").onclick=()=>openGate();
+$("#btnHome").onclick=()=>goHome();
 
 function gateMineText(){ const mine=Object.values(S.tokens).filter(t=>t.ownerId===S.me); return mine.length?`歡迎回來！你控制：${mine.map(t=>t.name).join("、")}`:"進入後到「認領」挑一個角色。換了手機的話，可以用取回碼拿回棋子。"; }
 function openGate(err){
@@ -5327,6 +5443,7 @@ function enterAs(gm, spec){
   if (M.state && M.state.playing) unlockAudio();
   if (!gm){ const mine=Object.entries(S.tokens).find(([,t])=>t.ownerId===S.me&&!isCreator(t)) || Object.entries(S.tokens).find(([,t])=>t.ownerId===S.me);
     if (mine) focusToken(mine[0]); else if (!S.spec) openSheet("players"); }
+  S.wantFrame=true; tryFrame();
 }
 let savesOn=false;
 function startSaves(){ if (savesOn) return; savesOn=true; listen(`${R}/saves`, v=>{ S.saves=Object.entries(v||{}).map(([id,s])=>({id,...s})).sort((a,b)=>b.at-a.at); if(S.tab==="saves") renderPanel(); }); }
@@ -5439,17 +5556,17 @@ function subscribeRoom(){
   listen(`${R}/cfg`, v=>{
     const c=v||{}, prevFloor=S.cfg.floorId; S.cfg={...DEFAULT_CFG,...c}; S.cfg.walls=c.walls||""; S.cfg.reveal=c.reveal||"";
     gridCache.key=""; renderFloorTag();
-    if (!f1 && prevFloor!==S.cfg.floorId && S.cfg.floorId){ S.sel=null; S.selTpl=null; setTimeout(fitView,0); if (!S.isGM) toast(`GM 帶大家移動到「${S.cfg.floorName||""}」`); }
+    if (!f1 && prevFloor!==S.cfg.floorId && S.cfg.floorId){ S.sel=null; S.selTpl=null; setTimeout(()=>{ S.wantFrame=true; tryFrame(); },0); if (!S.isGM) toast(`GM 帶大家移動到「${S.cfg.floorName||""}」`); }
     if (S.cfg.bgId!==bgFor){ bgFor=S.cfg.bgId; if(bgUnsub) bgUnsub(); bgUnsub=null; if (bgFor) bgUnsub=listen(`${R}/images/${bgFor}`, im=>setBgData(im&&im.data)); else setBgData(null); }
     visCache.key=null; applyTitle(); setRole();
-    if (f1){ f1=false; fitView(); done(); }
+    if (f1){ f1=false; S.cfgReady=true; fitView(); done(); tryFrame(); }
     renderTools(); renderPanel(); draw();
   });
   listen(`${R}/tokens`, v=>{
     S.tokens=v||{}; if (S.sel && !S.tokens[S.sel]) S.sel=null;
     S.tokensReady=true; if (S.isGM) pruneCombat(); memberSync(); updRoster();
     const gmEl=$("#gMine"); if (gmEl) gmEl.textContent=gateMineText();
-    visCache.key=null; renderPanel(); updateHud(); draw();
+    visCache.key=null; renderPanel(); updateHud(); draw(); tryFrame();
     if (f2){ f2=false; done(); }
   });
   listen(`${R}/floors`, v=>{ S.floors=v||{}; renderFloorTag(); if (S.isGM) pruneCombat(); if (S.tab==="map"||S.tab==="token") renderPanel(); });
@@ -5480,7 +5597,7 @@ function subscribeRoom(){
 function status(msg){ const s=$("#status"); if(!msg){ s.hidden=true; return; } s.hidden=false; s.textContent=msg; }
 function startLocal(){
   $("#home").classList.remove("open");
-  fb=null; S.online=false; S.isGM=true; S.room="LOCAL"; R="rooms/LOCAL";
+  fb=null; S.online=false; S.isGM=true; S.room="LOCAL"; R="rooms/LOCAL"; S.wantFrame=true;
   subscribeRoom(); startSaves(); setRole(); renderAll(); renderMusic();
   setTimeout(()=>{ if (!Object.keys(S.tokens).length){
     for (const [id,t] of Object.entries(defaultPCs(1))) putToken(id,t);
