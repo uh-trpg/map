@@ -347,6 +347,19 @@ input[type=color]{width:40px;height:34px;padding:0;border:1px solid var(--line);
 .fx-sum div{padding:2px 0}
 summary{cursor:pointer}
 @media (prefers-reduced-motion: reduce){*{transition:none!important;animation:none!important}}
+/* Excel 導入、角色卡加值、物品 */
+.xl-t{width:100%;border-collapse:collapse;font-size:13px;margin:4px 0;font-variant-numeric:tabular-nums}
+.xl-t th,.xl-t td{text-align:right;padding:4px 6px;border-bottom:1px solid var(--line);font-weight:400}
+.xl-t th:first-child,.xl-t td:first-child{text-align:left}
+.xl-t th{font-size:12px;color:var(--ink-2)}
+.xl-t .no td{font-weight:700} .xl-t .no td:first-child{box-shadow:inset 4px 0 0 var(--acc);padding-left:10px} .xl-t b{white-space:nowrap}
+.xl-m{flex-wrap:wrap} .xl-m .nm{white-space:normal;min-width:130px} .xl-m select{max-width:55%} .xl-m input{flex:1 1 60%}
+.xl-b,.xl-d{flex-wrap:wrap} .xl-b .nm,.xl-d .nm{white-space:normal;min-width:120px} .xl-b select{max-width:112px;padding:5px 6px;font-size:13px} .xl-b.off .nm,.iv.off b{color:var(--ink-2);text-decoration:line-through} .xl-b.off .meta{text-decoration:none;display:inline-block}
+.xl-n{flex-basis:100%}
+.iv-n{flex:1;min-width:0;display:flex;flex-wrap:wrap;gap:0 8px;align-items:baseline;font:inherit;text-align:left;background:none;border:0;color:inherit;padding:4px 0;cursor:pointer}
+.iv-n::before{content:"＋";color:var(--ink-2)} .iv-n[aria-expanded="true"]::before{content:"−"}
+.iv-n:hover b{text-decoration:underline} .iv .num{min-width:22px;text-align:center}
+.iv-d{display:block;margin:8px 0} .iv-d textarea{width:100%;resize:vertical;font-size:14px;line-height:1.5}
 </style>
 </head>
 <body>
@@ -3382,6 +3395,7 @@ const effNorm=e=>e.tg==="ap.bl"?{...e,tg:"ap",wk:e.wk||"k:melee"}:e;
 function effList(t){ if (!t) return []; const out=[], c=csOf(t), ctx={...c,_cv:cvOf(t)};
   const tg=cbOf(t).tog||{};
   for (const [id,b] of Object.entries(c.bf||{})) if (b && (bMode(b)==="passive" || (isTg(b) && tg[id])) && (!b.pOnly || cbOf(t).parry)) for (const e0 of Object.values(b.eff||{})) if (e0&&e0.tg){ const e=effNorm(e0); out.push({...e,v:evV(e.v,ctx),grp:b.grp||("p:"+(b.n||id)),src:b.n||"被動",act:bMode(b)!=="passive"}); }
+  for (const [k,x] of Object.entries(c.xb||{})) if (x&&x.tg&&!x.off&&!x.to) out.push({tg:x.tg,ty:x.ty,v:nz(x.v),grp:"xb:"+k,src:x.n||("角色卡"+(x.src||"")),act:false}); // 角色卡加值
   for (const [id,b] of Object.entries(cbOf(t).buffs||{})) if (b) for (const e0 of Object.values(b.eff||{})) if (e0&&e0.tg){ const e=effNorm(e0); out.push({...e,v:evV(e.v,ctx),grp:b.grp||("b:"+(b.n||id)),src:b.n||"效果",act:true}); }
   for (const [zid,,Z] of zonesOf(t)) for (const e0 of Object.values(Z.eff||{})) if (e0&&e0.tg){ const e=effNorm(e0); out.push({...e,v:evV(e.v,ctx),grp:"z:"+Z.n,src:"區域"+Z.n,act:true}); }
   return out; }
@@ -4421,7 +4435,7 @@ function panelFight(){
     const t=S.tokens[id];
     return h+`<div class="row"><label>角色</label><select data-fx="ui:viewWho" style="flex:1">${L.map(([i,x])=>`<option value="${i}" ${i===id?"selected":""}>${esc(x.name)}${x.ownerName?`（${esc(x.ownerName)}）`:""}</option>`).join("")}</select></div>
       <p class="hint">觀戰模式：只能看，不能修改。</p><fieldset disabled style="border:0;padding:0;margin:0;min-width:0">${fxStatusCard(t,id)}${fxSheetHtml(t,id)}</fieldset>`; }
-  const _w=fxWho(), subs=[["act","行動"],...(BANDON()?[["band","距離"]]:[]),["sheet",_w&&isVeh(S.tokens[_w])?"載具卡":"角色卡"],["dice","擲骰"],["log","紀錄"],["mg","管理"]];
+  const _w=fxWho(), subs=[["act","行動"],...(BANDON()?[["band","距離"]]:[]),["sheet",_w&&isVeh(S.tokens[_w])?"載具卡":"角色卡"],["inv","物品"],["dice","擲骰"],["log","紀錄"],["mg","管理"]];
   if (S.fx.sub==="band" && !BANDON()) S.fx.sub="act";
   let h=bandModeRow()+`<div class="fx-sub" role="tablist">${subs.map(([k,n])=>`<button data-act="fxSub" data-v="${k}" aria-pressed="${S.fx.sub===k}">${n}</button>`).join("")}</div>`;
   h+=fxPendHtml();
@@ -4433,7 +4447,8 @@ function panelFight(){
   h+=`<div class="row"><label>角色</label><select data-fx="ui:who" style="flex:1">${mine.map(([id,t])=>`<option value="${id}" ${id===who?"selected":""}>${esc(t.name)}${t.cs?"":"（未建卡）"}</option>`).join("")}</select></div>`;
   const t=S.tokens[who];
   if (S.fx.sub==="dice") return h+fxDiceHtml(t);
-  if (!t.cs) return h+`<p class="hint">「${esc(t.name)}」還沒有角色卡。建立後就能自動計算防禦、DP、傷害上限與生命值。</p><div class="row"><button class="btn primary" data-act="fxInitCs">建立角色卡</button></div>`;
+  if (S.fx.sub==="inv") return h+invHtml(t,who);
+  if (!t.cs) return h+`<p class="hint">「${esc(t.name)}」還沒有角色卡。建立後就能自動計算防禦、DP、傷害上限與生命值。</p><div class="row"><button class="btn primary" data-act="fxInitCs">建立角色卡</button><button class="btn" data-act="fxXlOpen" data-id="${who}">從 Excel 導入</button></div>`;
   if (S.fx.sub==="sheet") return h+fxSheetHtml(t,who);
   return h+fxActHtml(t,who);
 }
@@ -4533,15 +4548,15 @@ function fxSheetHtml(t,who){ if (isVeh(t)) return fxVehFullSheet(t,who);
   const c=csOf(t), d=derive(ecs(t)), wl=c.w||{}, wids=Object.keys(wl).sort((p,q)=>nz(wl[p].at)-nz(wl[q].at));
   const ec=ecs(t), lg=k=>{ const n=legN(aV(ec,k)), e=aV(ec,k)-aV(c,k); return (e?`（效果${e>0?"＋":"−"}${Math.abs(e)}）`:"")+(n?`（傳奇 ${n}）`:""); }, sb=k=>{ const n=skBS(sV(c,k)); return n?`（附加 ${n}）`:""; };
   const skx=Object.entries(c.skx||{}).filter(([,v])=>v), sk=S.fx.sk;
-  let h=fxVehSheetHtml(t,who)+`<h3 data-en="ATTRIBUTES">屬性</h3><div class="fx-grid">${ATTRS.map(([k,n])=>fxN(n+lg(k),`cs:attr.${k}`,aV(c,k))).join("")}</div>`;
+  const sn=statNow(t); let h=xlSheetHtml(t,who)+fxVehSheetHtml(t,who)+`<h3 data-en="ATTRIBUTES">屬性</h3><div class="fx-grid">${ATTRS.map(([k,n])=>fxN(n+lg(k),`cs:attr.${k}`,aV(c,k))).join("")}</div>`;
   h+=`<h3 data-en="SKILLS">技能</h3><div class="fx-grid">${skList(c).map(([k,n])=>fxN(n+sb(k),`cs:sk.${k}`,sV(c,k))).join("")}${fxN("體積","cs:size",nz(c.size)||5)}</div>
     ${skx.length?`<div class="row fx-tight">${skx.map(([k,v])=>`<span class="chip">${esc(v.n)}・${CAT_N[v.cat]||"生理系"} <button class="btn sm warn" data-act="fxSkDel" data-id="${esc(k)}" aria-label="刪除技能 ${esc(v.n)}" style="padding:0 6px">×</button></span>`).join("")}</div>`:""}
     <div class="row"><input type="text" data-fx="sk:n" value="${esc(sk.n)}" maxlength="12" placeholder="自訂技能名稱" style="flex:1;min-width:100px"><select data-fx="sk:cat">${Object.entries(CAT_N).map(([v,n])=>`<option value="${v}" ${sk.cat===v?"selected":""}>${n}</option>`).join("")}</select><button class="btn" data-act="fxSkAdd">新增技能</button></div>
     <p class="hint">技能為 0 時：生理系失去 1 個成功、心智系無法判定、互動系失去 2 個成功。自訂技能可以在武器的「使用技能」裡選。</p>`;
   h+=`<h3 data-en="DERIVED">衍生數值</h3><div class="fx-card fx-stats">
     <span>生命 <b>${d.hp}</b></span><span>意志值 <b>${d.wp}</b></span><span>先攻 <b>${d.init}</b></span><span>速度 <b>${d.speed}</b> 米</span>
-    <span>基礎防禦 <b>${d.base}</b></span><span>閃避 <b>${d.dodge}</b></span><span>洞察 <b>${d.insight}</b></span><span>防禦附加 <b>${d.legBS+nz(c.dbsB)}</b></span>
-    <span>${V3()?"意志豁免":"意志檢定"} <b>${d.will}</b></span><span>反射豁免 <b>${d.refl}</b></span><span>強韌豁免 <b>${d.fort}</b></span><span>敏感範圍 <b>${d.sense}</b> 米</span></div>`;
+    <span>基礎防禦 <b>${sn.base}</b></span><span>閃避 <b>${sn.dodge}</b></span><span>洞察 <b>${sn.ins}</b></span><span>防禦附加 <b>${d.legBS+nz(c.dbsB)}</b></span>
+    <span>${V3()?"意志豁免":"意志檢定"} <b>${sn.will}</b></span><span>反射豁免 <b>${sn.refl}</b></span><span>強韌豁免 <b>${sn.fort}</b></span><span>敏感範圍 <b>${d.sense}</b> 米</span></div>`;
   h+=fxCtrSheetHtml(c)+fxTraitHtml(c,t);
   h+=`<h3 data-en="ARMOR">防禦裝備</h3><div class="fx-grid">${fxN("盔甲防禦","cs:armor",c.armor)}${fxN("天生防禦","cs:nat",c.nat)}${fxN("偏斜防禦","cs:defl",c.defl)}${fxN("其他防禦","cs:defO",c.defO)}${fxN(V3()?"格擋時的盾牌防禦":"格擋武器體積","cs:shield",c.shield)}${fxN("格擋加值","cs:parryB",c.parryB)}${fxSel("格擋用技能","cs:parryS",[["","依格擋方式（肉搏／白刃）"],...skList(c).map(x=>[x[0],x[1]]),...ATTR2()],c.parryS||"")}${fxSel("第二格擋技能","cs:parryS2",[["","（不用）"],...skList(c).map(x=>[x[0],x[1]]),...ATTR2()],c.parryS2||"")}${fxN("其他防禦附加","cs:dbsB",c.dbsB)}${fxN("抵破甲","cs:apR",c.apR)+fxN("抵破魔","cs:pmR",c.pmR)}${fxN("無視高速","cs:hsR",c.hsR)}</div>
     <p class="hint">${V3()?"「格擋時的盾牌防禦」填有【格擋】特性的盾牌寫的「盾牌防禦」（3.26 不看體積），格擋時才加上；白刃技能的格擋防禦會自動算。":"「格擋武器體積」只填有【格擋】特性的武器或盾，格擋時才加上。"}設了格擋用技能，戰鬥面板的格擋按鈕會改成「技能名＋格擋」；再設第二格擋技能就會有兩顆可選。</p>`;
@@ -4710,6 +4725,7 @@ function fxCastDo(who,id){
 function setPath(o,path,v){ const ks=path.split("."), out=JSON.parse(JSON.stringify(o||{})); let p=out; for (let i=0;i<ks.length-1;i++){ if (typeof p[ks[i]]!=="object"||p[ks[i]]===null) p[ks[i]]={}; p=p[ks[i]]; } if (v===null||v===""||v===false) delete p[ks[ks.length-1]]; else p[ks[ks.length-1]]=v; return out; }
 function fxChange(el){
   const [scope,path]=el.dataset.fx.split(":"); let v;
+  if (["iv","pf","xbo","xbm"].includes(scope)){ ivChange(scope,path,el); return; }
   if (el.type==="checkbox") v=el.checked; else if (el.type==="number") v=el.value===""?"":nz(el.value); else v=el.value;
   if (typeof v==="string" && el.type!=="number") v=v.trim().slice(0,40);
   if (scope==="ui" && path==="tpl"){ S.fx.tpl=v; if (v && S.templates[v]){ S.selTpl=v; S.sel=null; } draw(); renderPanel(); return; }
@@ -4738,6 +4754,7 @@ async function fxClick(a, id, b){
   const v=b.dataset.v;
   if (bandClick(a,id,v)) return;
   if (await mgClick(a,id,v)) return;
+  if (a==="fxXlOpen"){ openXlImport(id||null); return; }
   if (a==="fxAim"){ aimStart(v); return; }
   if (a==="fxSub"){ S.fx.sub=v; renderPanel(); return; }
   if (a==="fxOpen"){ const t=S.tokens[id]; if (!t) return; if (canControl(t)){ S.fx.who=id; S.fx.sub=t.cs?"act":"sheet"; } else S.fx.tgt=id; openSheet("fight"); return; }
@@ -4754,6 +4771,8 @@ async function fxClick(a, id, b){
   if (a==="fxLogClear"){ if (!S.isGM || !await confirmBox("清空戰鬥紀錄","所有人的戰鬥紀錄都會刪除。","清空")) return; S.clog=[]; w(ref(`${R}/clog`).remove()); renderPanel(); return; }
   if (a==="fxReroll"){ fxReroll(); return; }
   const who=fxWho(), t=who&&S.tokens[who]; if (!t || !canControl(t)) return;
+  if (a.startsWith("fxIv")){ ivClick(a,id,v,who,t); return; }
+  if (a.startsWith("fxXb")&&t.cs){ xbClick(a,id,who,t); renderPanel(); return; }
   const cb=cbOf(t), c=csOf(t), ec=ecs(t), d=t.cs?derive(ec):null;
   if (a==="fxInitCs"){ patchCs(who,{size:5,attr:{str:2,dex:2,sta:2,int:2,per:2,res:2,man:2,pre:2,com:2},sk:{},w:{[uid()]:{n:"徒手",k:"brawl",dmg:0,g:"b",dt:"phys",at:Date.now()}}}); S.fx.sub="sheet"; renderPanel(); return; }
   if (a==="fxDelCs"){ if (!await confirmBox("刪除角色卡",`「${t.name}」的屬性、武器與傷勢都會刪除。`,"刪除")) return; patchToken(who,{cs:null,cb:null}); renderPanel(); return; }
@@ -4855,7 +4874,7 @@ function openCharProfile(initId){
       <div><span>意志</span><b>${d.wp}</b></div>
       <div><span>先攻</span><b>${d.init}</b></div>
       <div><span>速度</span><b>${d.speed}m</b></div>
-      <div><span>防禦</span><b>${d.base}</b></div>
+      <div><span>防禦</span><b>${statNow(t).base}</b></div>
     </div>`;
   }
   function render(){
@@ -4884,6 +4903,7 @@ function openCharProfile(initId){
         <label for="cpVis" style="min-width:auto;margin-left:10px">視野</label><input type="number" id="cpVis" class="num" min="0" max="400" step="${S.cfg.meters}" value="${+t.vision||0}" ${pdis}><span class="hint">米</span></div>
       <div class="row"><label>角色頭像</label>${ti?`<img class="tokthumb" src="${esc(ti.src)}" alt="">`:""}<button class="btn" data-cp="imgPick">${t.img?"更換圖片":"上傳頭像"}</button>${t.img?`<button class="btn" data-cp="imgRm">移除</button>`:""}<input type="file" id="cpImgFile" accept="image/*" hidden></div>
       <p class="hint">上傳圖片後可自由裁切縮放，會自動壓縮並同步給所有玩家。</p>
+      <div class="row"><label>角色卡</label><button class="btn" data-cp="xl">從 Excel 導入</button><button class="btn" data-cp="inv">裝備與攜帶物</button></div>
       ${!t.cs?`<div class="fx-card" style="margin-top:12px"><p class="hint" style="margin:0 0 8px">這個角色還沒建立戰鬥數值卡，點擊下方按鈕即可在同一個視窗繼續填寫屬性、技能與武器。</p><button class="btn gm" data-cp="initCs">建立角色卡並填寫數值</button></div>`:""}`;
     } else if (!t.cs){
       body=`<div class="fx-card"><p class="hint" style="margin:0 0 10px">尚未建立角色卡（九大屬性、技能、生命與武器）。</p><button class="btn gm" data-cp="initCs">立即建立角色卡</button></div>`;
@@ -4938,6 +4958,8 @@ function openCharProfile(initId){
     if (a==="reclaim"){ close(); await reclaim(id); if (S.tokens[id]?.ownerId===S.me) openCharProfile(id); return; }
     if (!curId || !S.tokens[curId]) return;
     const t=S.tokens[curId], c=csOf(t);
+    if (a==="xl"){ const x=curId; close(); openXlImport(x); return; }
+    if (a==="inv"){ const x=curId; close(); S.fx.who=x; S.fx.sub="inv"; openSheet("fight"); return; }
     if (a==="imgPick"){ const f=$("#cpImgFile"); if (f) f.click(); return; }
     if (a==="imgRm"){ patchToken(curId,{img:null}); render(); return; }
     if (a==="initCs"){ patchCs(curId,{size:5,attr:{str:2,dex:2,sta:2,int:2,per:2,res:2,man:2,pre:2,com:2},sk:{},w:{[uid()]:{n:"徒手",k:"brawl",dmg:0,g:"b",dt:"phys",at:Date.now()}}}); if(tab==="basic") tab="stats"; render(); return; }
@@ -5235,6 +5257,7 @@ function mgPanelHtml(){
       h+=M.lib.length?`<div class="list">`+M.lib.map(([lid,L])=>`<div class="item"><span class="nm">${esc(L.name||"未命名")}</span>${L.cs?"":`<span class="meta">未建卡</span>`}<span style="margin-left:auto;display:flex;gap:4px">${t&&canControl(t)?`<button class="btn sm" data-act="fxMgLoadLib" data-v="${lid}" data-id="${who}">載入到這個棋子</button>`:""}${lib?"":`<button class="btn sm" data-act="fxMgNewFromLib" data-v="${lid}">${S.isGM?"新增成棋子":"召喚出來"}</button>`}</span></div>`).join("")+`</div>`:`<p class="empty">角色庫是空的。先在上面按「存到我的角色庫」，或從首頁「管理角色」建立。</p>`;
       h+=`<div class="row"><button class="btn sm" data-act="fxMgLib">重新整理</button></div>`; } }
   if (S.isGM){
+    h+=`<h3 data-en="EXCEL">Excel 角色卡</h3><p class="hint">選一次檔案，就能把每個人的那一頁對應到棋子，一起導入。</p><div class="row"><button class="btn" data-act="fxXlOpen">從 Excel 導入角色卡</button></div>`;
     h+=`<h3>${lib?"整批匯出／匯入":"GM：整批匯出／匯入"}</h3><p class="hint">換地圖時，把這裡的棋子存成檔案，到新房間再匯入；換資料庫、換電腦也能用，順便當備份。頭像會一起帶走。</p>
       <div class="row fx-tight" style="flex-wrap:wrap"><button class="btn" data-act="fxMgExportAll" data-v="all">匯出全部</button><button class="btn" data-act="fxMgExportAll" data-v="pc">只匯出玩家角色</button><button class="btn" data-act="fxMgExportAll" data-v="npc">只匯出 NPC／怪物</button></div>
       <div class="row fx-tight" style="flex-wrap:wrap"><button class="btn primary" data-act="fxMgImportAll">匯入檔案</button>${fxChk("保留玩家認領","mgo:keepOwner",M.keepOwner!==false)}${fxChk("保留原本位置","mgo:keepPos",!!M.keepPos)}</div>`;
@@ -5318,6 +5341,251 @@ function fbGuideHtml(){ return `<details style="margin-top:8px"><summary style="
   <textarea readonly rows="9" style="width:100%;font:12px/1.4 monospace;resize:vertical" id="fbRules">${esc(FB_RULES)}</textarea>
   <div class="row" style="justify-content:flex-end"><button type="button" class="btn sm" data-h="copyrules">複製規則</button></div>
   <p class="hint">這份規則：別人沒辦法列出你所有的房間，只有知道房間代碼的人能進房；角色庫依帳號分開存放。免費方案就夠用。<br>注意：這份基本規則只擋「不知道代碼的人」。要做到「沒認領只能看、只能動自己的棋子、GM 操作只有 GM 能做」，請照專案裡 auth-worker/README 架設權限保護。</p></details>`; }
+
+/* ============ Excel 角色卡導入、裝備與攜帶物 ============
+   原則：拿角色卡的「原始欄位」，不拿加總後的結果。每個加值各自成為一條（cs.xb），
+   可以關掉、可以搬進技能；同一個加值永遠只有一份在算。cs.xl 記住卡上的數字，用來對照。
+   裝備、攜帶物、基本資料存在棋子的 inv，不需要先建角色卡。 */
+const XL_ATTR=[["str",18],["dex",19],["sta",20],["int",21],["per",22],["res",23],["pre",24],["man",25],["com",26]];
+const XL_ACOL=[["J","內在"],["L","修行"],["N","增強"],["P","器械"],["R","其他"],["T","臨時"]];
+const XL_DCOL=[["BV","專長"],["BX","內在"],["BZ","修行"],["CB","器械"],["CD","增強"],["CF","其他"],["CH","臨時"]];
+// [項目, 列, 名稱, 效果目標, 指定型別, 可否依來源拆開（只有本來就會全部相加的才拆）]
+const XL_ROW=[["size",31,"體積","size","",1],["speed",33,"速度","speed","",1],["init",35,"先攻","init","",1],["base",36,"基礎防禦","def","基礎防禦",1],["hp",37,"生命","hp","",1],["wp",40,"意志值","wp","",1],["will",43,"意志豁免","dp.will","",0],["refl",44,"反射豁免","dp.refl","",0],["fort",45,"強韌豁免","dp.fort","",0]];
+const XL_SK=[[30,"athl"],[31,"brawl"],[32],[33,"fire"],[34],[35],[36,"surv"],[37,"melee"],[38],[39],[40,null,"手藝"],[41,null,"手藝"],[42,null,"手藝"],[43,null,"手藝"],[44],[45],[46,"occ"],[47],[48],[49,"feel"],[50,null,"表達"],[51,null,"表達"],[52,null,"表達"],[53],[54],[55]];
+const XL_NAME=Object.fromEntries([...ATTRS,...XL_ROW.map(r=>[r[0],r[2]]),["def","防禦（平常狀態）"]]);
+const XL_FIXB=[["hpB","hp","生命"],["wpB","wp","意志值"],["initB","init","先攻"],["spdB","speed","速度"],["baseB","base","基礎防禦"],["dodgeB","dodge","閃避"],["reflB","refl","反射豁免"],["fortB","fort","強韌豁免"]];
+const IV_SLOT=[["head","頭盔位"],["neck","項鍊位"],["cloak","披風位"],["armor","盔甲位"],["wrist","護腕位"],["hands","手套位"],["belt","腰帶位"],["feet","鞋襪位"],["ring","戒指位"],["charm","飾品（護符）位"],["concept","概念武裝"],["lh","左手手持"],["rh","右手手持"],["watch","手錶增強組件"],["carry","隨身物品"],["store","未攜帶"]];
+const XL_SLOT=[["F132","head"],["U132","neck"],["F134","cloak"],["U134","armor"],["F136","wrist"],["U136","hands"],["F138","belt"],["U138","feet"],["F140","ring"],["U140","ring"],["F142","charm"],["U142","concept"],["F144","lh"],["U144","rh"],["B147","watch"],["L147","watch"],["V147","watch"]];
+const PF_F=[["player","玩家"],["sex","性別"],["age","年齡"],["ht","身高"],["wt","體重"]];
+const sgn=v=>(v>=0?"＋":"−")+Math.abs(v);
+const jcp=o=>JSON.parse(JSON.stringify(o||{}));
+const xkey=s=>String(s).trim().replace(/[.#$/\[\]\s:"]/g,"_").slice(0,20);
+const hsh=s=>{ let h=7; for (const c of String(s||"")) h=(h*31+c.codePointAt(0))|0; return h; };
+
+/* 讀 .xlsx：在瀏覽器裡解壓縮，不上傳、不用外部程式庫 */
+async function xlsxOpen(file){
+  const buf=await file.arrayBuffer(), dv=new DataView(buf), u8=new Uint8Array(buf), td=new TextDecoder(), len=buf.byteLength;
+  let e=-1; for (let i=len-22;i>=Math.max(0,len-65558);i--) if (dv.getUint32(i,true)===0x06054b50){ e=i; break; }
+  if (e<0) throw new Error("這不是 .xlsx 檔（舊的 .xls 請先另存成 .xlsx）");
+  const dir={}; let p=dv.getUint32(e+16,true);
+  for (let i=0,n=dv.getUint16(e+10,true);i<n && p+46<=len && dv.getUint32(p,true)===0x02014b50;i++){ const nl=dv.getUint16(p+28,true);
+    dir[td.decode(u8.subarray(p+46,p+46+nl))]={m:dv.getUint16(p+10,true),cs:dv.getUint32(p+20,true),us:dv.getUint32(p+24,true),off:dv.getUint32(p+42,true)}; p+=46+nl+dv.getUint16(p+30,true)+dv.getUint16(p+32,true); }
+  const xml=async name=>{ const f=dir[name]; if (!f) return null; if (f.us>8e7) throw new Error("工作表太大，讀不了");
+    const st=f.off+30+dv.getUint16(f.off+26,true)+dv.getUint16(f.off+28,true), raw=u8.subarray(st,st+f.cs); let t;
+    if (f.m===0) t=td.decode(raw); else { let ds; try{ ds=new DecompressionStream("deflate-raw"); }catch{ throw new Error("這個瀏覽器太舊，不能直接讀 Excel；請更新瀏覽器或改用電腦"); } t=await new Response(new Blob([raw]).stream().pipeThrough(ds)).text(); }
+    return new DOMParser().parseFromString(t,"application/xml"); };
+  const all=(d,n)=>d?[...d.getElementsByTagNameNS("*",n)]:[];
+  const path=(base,t)=>{ if (t[0]==="/") return t.slice(1); const a=base.split("/").slice(0,-1); for (const s of t.split("/")){ if (s==="..") a.pop(); else if (s!==".") a.push(s); } return a.join("/"); };
+  const rels=async part=>{ const i=part.lastIndexOf("/"), d=await xml(part.slice(0,i)+"/_rels"+part.slice(i)+".rels"); return all(d,"Relationship").map(r=>({id:r.getAttribute("Id"),type:r.getAttribute("Type")||"",to:path(part,r.getAttribute("Target")||"")})); };
+  const fix=s=>String(s).replace(/_x([0-9A-Fa-f]{4})_/g,(m,h)=>String.fromCharCode(parseInt(h,16))).replace(/\r\n?/g,"\n");
+  const txt=el=>fix(all(el,"t").filter(x=>!(x.parentNode&&x.parentNode.localName==="rPh")).map(x=>x.textContent).join(""));
+  const wb=await xml("xl/workbook.xml"); if (!wb) throw new Error("這個檔案裡沒有 Excel 工作表");
+  const wr=await rels("xl/workbook.xml"), ss=all(await xml("xl/sharedStrings.xml"),"si").map(txt);
+  return all(wb,"sheet").map(s=>{ const rid=s.getAttributeNS("http://schemas.openxmlformats.org/officeDocument/2006/relationships","id")||s.getAttribute("r:id"), part=(wr.find(r=>r.id===rid)||{}).to;
+    return {name:s.getAttribute("name")||"", hidden:/hidden/i.test(s.getAttribute("state")||""), async load(){ const v={}, n={}; if (!part) return {v,n};
+      for (const c of all(await xml(part),"c")){ const a=c.getAttribute("r"), t=c.getAttribute("t"); if (!a) continue; if (t==="inlineStr"){ v[a]=txt(c); continue; }
+        const x=all(c,"v")[0]; if (!x||t==="e") continue; const r=x.textContent; if (r===""&&t!=="str") continue; v[a]=t==="s"?(ss[+r]||""):t==="b"?r==="1":t==="str"?fix(r):+r; }
+      const cm=(await rels(part)).find(r=>/\/comments$/.test(r.type)); if (cm){ const cd=await xml(cm.to), au=all(cd,"author").map(a=>a.textContent.trim());
+        for (const c of all(cd,"comment")){ let q=txt(c).trim(); const w=au[+c.getAttribute("authorId")]; if (w&&(q.startsWith(w+":")||q.startsWith(w+"："))) q=q.slice(w.length+1).trim(); // Excel 會在備註前面加作者名
+          n[c.getAttribute("ref")]=q.replace(/^\[[^\]\n]{2,40}\]\s*\n[\s\S]*?\n\s*(?:Comment|註解|批注|注释|留言)\s*[:：]\s*/,"").trim(); } }
+      return {v,n}; }}; });
+}
+
+/* 角色卡 → 整理好的資料。版型不對就回傳 null */
+const xlShort=note=>{ const a=String(note||"").trim().split("\n")[0].split(/[：:]/)[0].replace(/\s*[+＋]\s*\d+\s*$/,"").trim(); return a.length<=14?a:""; };
+function xlSplit(note,v){ const L=String(note||"").split("\n").map(x=>/^(.{1,20}?)\s*[+＋]\s*(\d+)$/.exec(x.trim())).filter(Boolean).map(m=>[m[1].trim(),+m[2]]), s=L.reduce((a,x)=>a+x[1],0); return L.length&&s>0&&s<=v?{L,rest:v-s}:null; }
+/* 不照死的格子讀：每一區先找標題在哪，再換算位置，插過列、欄或版本稍有不同也讀得到。
+   [代號, 原本的範圍(列1,列2,欄1,欄2), 標題原本的格子, 標題文字, 正下方那格的文字（避免找錯）, 區塊名稱, 是否必要] */
+const XL_BLK=[["A",2,14,2,24,"B2",/^角色名[稱称]$/,null,"基本資料",1],["T",17,26,2,31,"C18",/^力量$/,/^敏捷$/,"屬性",1],["K",28,55,2,30,"C30",/^[運运][動动]$/,/^肉搏$/,"技能",1],["D",28,46,61,87,"BI31",/^[體体][積积]$/,/^[體体]型$/,"衍生屬性",1],
+  ["C",28,55,31,60,"AE29",/^[檢检]定[項项]目$/,null,"檢定類",0],["P",5,14,36,51,"AJ5",/^能量池/,null,"能量池",0],["F",57,72,93,115,"CO60",/^基本防[禦御]$/,null,"防禦預設",0],
+  ["E",130,149,2,31,"B132",/^[頭头]盔位$/,null,"裝備位",0],["G",130,149,33,77,"AG130",/^[隨随]身物品$/,null,"隨身物品",0],["S",130,149,79,114,"CA130",/^未[攜携][帶带]物品$/,null,"未攜帶物品",0]];
+const xlRC=a=>{ const m=/^([A-Z]+)(\d+)$/.exec(a); let c=0; for (const x of m[1]) c=c*26+x.charCodeAt(0)-64; return [+m[2],c]; };
+const xlA1=(r,c)=>{ let s=""; while (c>0){ const m=(c-1)%26; s=String.fromCharCode(65+m)+s; c=(c-1-m)/26; } return s+r; };
+function xlLocate(v){ const off={}, miss=[], S0=Object.entries(v).filter(([,x])=>typeof x==="string"&&x.length<14);
+  for (const [id,,,,,home,re,below,nm,must] of XL_BLK){ const [hr,hc]=xlRC(home); let best=null;
+    for (const [a,x] of S0){ if (!re.test(x.trim())) continue; const [r,c]=xlRC(a); if (below&&!below.test(String(v[xlA1(r+1,c)]||"").trim())) continue; const d=Math.abs(r-hr)+Math.abs(c-hc); if (!best||d<best[0]) best=[d,r-hr,c-hc]; }
+    if (best) off[id]=[best[1],best[2]]; else miss.push({nm,must}); }
+  return {off,miss}; }
+function xlCard(sh,name,hidden){
+  const {off,miss}=xlLocate(sh.v); if (!off.A&&!off.T) return null;
+  if (miss.some(x=>x.must)) return {bad:true,sheet:name,why:miss.filter(x=>x.must).map(x=>x.nm).join("、")};
+  const mv=k=>{ const [r,c]=xlRC(k), b=XL_BLK.find(q=>r>=q[1]&&r<=q[2]&&c>=q[3]&&c<=q[4]); if (!b) return k; const o=off[b[0]]; return o?xlA1(r+o[0],c+o[1]):"-"; };
+  const V=k=>sh.v[mv(k)], T=k=>V(k)==null||typeof V(k)==="boolean"?"":String(V(k)).trim(), N=k=>{ const x=V(k); if (typeof x==="number") return x; const m=/^\s*([+-]?\d+(\.\d+)?)/.exec(typeof x==="string"?x:""); return m?+m[1]:0; }, D=k=>String(sh.n[mv(k)]||"").trim();
+  const C={sheet:name,hidden:!!hidden,name:T("B3").replace(/\s*\n\s*/g," "),player:T("B5"),attr:{},sk:[],xb:{},pools:[],items:[],v:{},todo:[],opt:{}};
+  { const al=/[(（]\s*(?:假名|化名)\s*[:：]\s*([^)）]+)/.exec(C.name); if (al){ C.name=al[1].trim(); C.todo.push("卡上的名字有寫假名：這裡只帶假名進來，真名沒有帶"); } }
+  C.pf={player:C.player,sex:T("I5"),age:T("K7"),ht:/\d/.test(T("B7"))?T("B7"):"",wt:/\d/.test(T("G7"))?T("G7"):"",look:T("B9").slice(0,600),full:C.name};
+  const add=(k,tg,ty,v,src,note,o={})=>{ if (!v) return; const base={k,tg,ty,src,...(o.opt?{opt:true,off:true}:{})}, d=String(note||"").slice(0,400);
+    const put=(key,n,x)=>{ let q=key, i=2; while (C.xb[q]) q=key+"_"+i++; C.xb[q]={...base,v:x,n:n||"",...(d&&d!==n?{d}:{}),at:Object.keys(C.xb).length}; };
+    const sp=o.split&&xlSplit(note,v), id=`${k}_${o.id||src}`;
+    if (sp){ sp.L.forEach(([n,x])=>put(id+"_"+xkey(n),n,x)); if (sp.rest) put(id,"其他來源",sp.rest); } else put(id,o.n||xlShort(note),v);
+    if (o.opt) C.opt[k]=(C.opt[k]||0)+v; };
+  for (const [k,r] of XL_ATTR){ C.attr[k]=N("F"+r)+N("H"+r); for (const [c,ty] of XL_ACOL) add(k,"attr."+k,ty,N(c+r),ty,D(c+r),{opt:ty==="臨時"}); if (V("V"+r)!=null) C.v[k]=N("V"+r); if (N("AA"+r)) C.todo.push(`${attrName(k)}額外附加成功 ${sgn(N("AA"+r))}`); }
+  for (const [k,r,n,tg,ty,sp] of XL_ROW) for (const [c,src] of XL_DCOL) add(k,tg,ty||src,N(c+r),src,D(c+r),{split:sp,opt:src==="臨時"});
+  for (const [k,c] of [["hp","BM37"],["wp","BM40"],["init","BM35"],["speed","BM33"],["base","BM36"],["will","BM43"],["refl","BM44"],["fort","BM45"],["size","BM31"]]) if (V(c)!=null&&V(c)!=="") C.v[k]=N(c);
+  C.size=N("BP31")||5; const vk=T("BM32"); C.szk=(SIZES.find(s=>s.n===vk)||{}).k||"medium";
+  for (const [r,k,cat] of XL_SK){ const v=N("G"+r)+N("I"+r)+N("K"+r)+N("M"+r); C.sk.push([k||null,(cat?T("D"+r)||cat:T("C"+r)).slice(0,12),r<38?"phys":r<48?"mental":"social",v]); if (N("Q"+r)) C.todo.push(`${cat?T("D"+r)||cat:T("C"+r)}額外附加成功 ${sgn(N("Q"+r))}`); }
+  // 防禦：盔甲／天生／偏斜／盾牌直接填欄位；閃避一條；要有條件才生效的先關著
+  C.armor=N("CT66"); C.nat=N("CR66"); C.defl=N("CW68"); C.shield=N("DD66");
+  if (N("CX66")!==C.armor) C.todo.push(`盔甲防禦近戰 ${C.armor}／遠程 ${N("CX66")} 不同，網站只用近戰的`);
+  add("dodge","def","閃避",N("CW64"),"閃避",D("CW64"),{split:1});
+  const cond=s=>/當|花費|消耗|若|時/.test(s);
+  add("field","def","力場",N("CR68"),"力場",D("CR68"),{opt:cond(D("CR68")),n:xlShort(D("CR68"))||"力場防禦"}); add("insight","def","洞察",N("DB68"),"洞察",D("DB68"),{opt:cond(D("DB68")),n:xlShort(D("DB68"))||"洞察防禦"});
+  for (const [c,h,id] of [["CW70","CT69","o2"],["DB70","CY69","o3"]]){ const own=D(h)&&D(h).length<=40?D(h):""; add(id,"def",T(h)||"其他",N(c),"其他",D(c)||own,{opt:true,n:xlShort(own)||xlShort(D(c))||T(h)}); }
+  if (C.v.base!=null) C.v.def=C.v.base+N("CW64")+C.armor+C.nat+C.defl+N("CR68")*(C.opt.field?0:1)+N("DB68")*(C.opt.insight?0:1);
+  for (const k in C.opt) if (C.v[k]!=null) C.v[k]-=C.opt[k]; if (C.opt.base&&C.v.def!=null) C.v.def-=C.opt.base;
+  for (const x of miss) C.todo.push(`這張卡找不到「${x.nm}」區塊，沒有帶進來`);
+  const pv=N("DB64"), sv=[N("O37"),N("O31")]; if (pv&&!sv.includes(pv)) C.todo.push(`格擋防禦 ${pv}（白刃 ${sv[0]}、肉搏 ${sv[1]}）：和技能等級不同，請檢查「格擋加值」${D("DB64")?"。備註："+D("DB64").replace(/\n/g,"、"):""}`);
+  if (N("DD68")) C.todo.push(`傷害減免／吸收 ${N("DD68")}（${T("DD70")||"未註明"}）`);
+  if (N("CR70")) C.todo.push(`掩蔽加值 ${N("CR70")}`);
+  for (const [r,n] of [[34,"旅行速度"],[38,"觸及範圍"],[39,"敏感範圍"],[46,"心靈檢定"]]){ const L=XL_DCOL.map(([c,ty])=>N(c+r)?`${ty}${sgn(N(c+r))}`:"").filter(Boolean); if (L.length) C.todo.push(`${n}：${L.join("、")}`); }
+  for (const [r,n] of [[43,"意志豁免"],[44,"反射豁免"],[45,"強韌豁免"]]) if (N("BT"+r)) C.todo.push(`${n}附加成功 ${sgn(N("BT"+r))}`);
+  { let g=""; for (let r=30;r<=55;r++){ if (T("AF"+r)) g=T("AF"+r); if (N("AX"+r)) C.todo.push(`${g}（${T("AI"+r)||g}）檢定 DP ${sgn(N("AX"+r))}`); } }
+  if (T("CO72")) C.todo.push(`防禦備註：${T("CO72").replace(/\s*\n\s*/g,"；").slice(0,200)}`);
+  for (let r=7;r<=14;r++) if (T("AJ"+r)) C.pools.push({n:T("AJ"+r).slice(0,10),max:N("AR"+r)});
+  const it=(cell,s)=>{ const raw=T(cell).replace(/\s*\n\s*/g," "); if (!raw) return; const m=/^(.+?)\s*[*×xX✕＊]\s*(\d{1,4})$/.exec(raw); C.items.push({n:(m?m[1]:raw).slice(0,40),q:m?+m[2]:null,s,d:D(cell).slice(0,1500)}); };
+  for (const [c,s] of XL_SLOT) it(c,s);
+  for (let r=131;r<=145;r+=2) for (const c of ["AG","AL","AQ","AV","BA","BF","BK","BP","BU"]) it(c+r,"carry");
+  for (let r=131;r<=147;r+=2) for (const c of ["CA","CG","CM","CS","CY","DE"]) it(c+r,"store");
+  C.load=N("AL147"); C.empty=!C.name&&!C.player;
+  return C; }
+
+/* 平常狀態的數值（沒有傷勢、沒有開關中的效果），用來和卡上對照 */
+function statNow(t){ const q={...t,cb:{},x:-9999,y:-9999}, c=ecs(q), d=derive(c), D=defOf(q,{hits:0}), B=k=>bonusDP(q,SAVE_TAGS[k]).total;
+  return {...Object.fromEntries(ATTRS.map(([k])=>[k,aV(c,k)])), size:nz(c.size)||5, hp:d.hp, wp:d.wp, init:d.init, speed:d.speed, base:nz(D.P.base), dodge:nz(D.P.dodge), ins:nz(D.P.ins), will:d.will+B("will"), refl:d.refl+B("refl"), fort:d.fort+B("fort"), def:D.total}; }
+const xbOn=(c,x)=>!!x&&!x.off&&!x.to;
+function xlCardV(cs){ const xl=cs&&cs.xl; if (!xl||!xl.v) return {}; const v={...xl.v}; for (const x of Object.values(cs.xb||{})) if (x&&x.opt&&(!x.off||x.to)){ if (v[x.k]!=null) v[x.k]+=nz(x.v); if (x.tg==="def"&&v.def!=null) v.def+=nz(x.v); } return v; }
+function xlDiff(t){ const now=statNow(t), v=xlCardV(t.cs); return [...ATTRS.map(x=>x[0]),"size","hp","wp","init","speed","base","will","refl","fort","def"].filter(k=>v[k]!=null).map(k=>({k,card:v[k],now:now[k],d:now[k]-v[k]})); }
+
+/* 把整理好的卡套到棋子上（不寫入，回傳新的 cs／inv 與報告） */
+function xlApply(t,C,P){
+  const rep={zero:[],cover:[],add:0,upd:0,rm:[]}; let cs=t.cs?jcp(t.cs):null, inv=jcp(t.inv);
+  if (P.num){
+    if (!cs) cs={size:5,attr:{},sk:{},w:{[uid()]:{n:"徒手",k:"brawl",dmg:0,g:"b",dt:"phys",at:Date.now()}}};
+    const re=!!cs.xl; cs.attr={...(cs.attr||{}),...C.attr}; cs.size=C.size; cs.sk=cs.sk||{};
+    for (const [k,n,cat,v] of C.sk){ if (k){ cs.sk[k]=v; continue; } const old=Object.entries(cs.skx||{}).find(([,x])=>x&&x.n===n); if (!v&&!old) continue; const key=old?old[0]:skKey(n); if (!old) cs.skx={...(cs.skx||{}),[key]:{n,cat,at:Date.now()+Object.keys(cs.skx||{}).length}}; cs.sk[key]=v; }
+    for (const [k,v] of [["armor",C.armor],["nat",C.nat],["defl",C.defl],...(V3()?[["shield",C.shield]]:[])]){ if (v) cs[k]=v; else if (re) delete cs[k]; }
+    const has=new Set(Object.values(C.xb).map(x=>x.k));
+    if (!re) for (const [f,k,n] of XL_FIXB) if (nz(cs[f])&&has.has(k)){ rep.zero.push(`${n} ${sgn(nz(cs[f]))}`); delete cs[f]; }
+    const old=cs.xb||{}, nx={}; for (const [k,x] of Object.entries(old)) if (x&&k.startsWith("fix_")) nx[k]=x;
+    for (const [k,x0] of Object.entries(C.xb)){ const x={...x0}, o=old[k]; if (o){ delete x.off; for (const f of ["off","to","te","mv","auto","nw"]) if (o[f]!=null) x[f]=o[f]; } nx[k]=x; }
+    // 網站上已經做好、數值一樣的被動技能：交給技能算，卡上這條不重複
+    const pas=[]; for (const [id,b] of Object.entries(cs.bf||{})) if (b&&bMode(b)==="passive"&&!b.pOnly) for (const [eid,e0] of Object.entries(b.eff||{})) if (e0&&e0.tg&&isNumS(e0.v)) pas.push({id,eid,b,e:effNorm(e0)});
+    const used=new Set(Object.values(nx).filter(x=>x.to&&x.te).map(x=>x.te));
+    for (const x of Object.values(nx)){ if (x.to||x.opt||!x.src) continue; const st=x.tg!=="def"?!/^(attr|dp)\./.test(x.tg):true; if (!st) continue;
+      const L=pas.filter(p=>!used.has(p.eid)&&p.e.tg===x.tg&&(x.tg!=="def"||p.e.ty===x.ty)&&nz(p.e.v)===nz(x.v)), m=L.find(p=>x.n&&String(p.b.n||"").includes(x.n))||L[0];
+      if (m){ used.add(m.eid); x.to=m.id; x.te=m.eid; x.mv=x.v; x.auto=true; rep.cover.push(`${XL_NAME[x.k]||x.ty}${sgn(x.v)}→「${m.b.n||"被動"}」`); } }
+    cs.xb=nx;
+    C.pools.forEach(p=>{ if (!cs.enName&&!nz(cs.enMax)){ cs.enName=p.n; cs.enMax=p.max; return; } if (cs.enName===p.n){ cs.enMax=p.max; return; } const o=Object.entries(cs.pools||{}).find(([,x])=>x&&x.n===p.n); const id=o?o[0]:uid(); cs.pools={...(cs.pools||{}),[id]:{...(o?o[1]:{at:Date.now()}),n:p.n,max:p.max}}; });
+    cs.xl={at:Date.now(),sheet:C.sheet,v:C.v,todo:C.todo};
+  }
+  if (P.inv){ const it={...(inv.it||{})}, left=Object.entries(it).filter(([,x])=>x&&x.xn); let at=Date.now();
+    for (const c of C.items){ let i=left.findIndex(([,x])=>x.xn===c.n&&x.xs===c.s); if (i<0) i=left.findIndex(([,x])=>x.xn===c.n);
+      if (i>=0){ const [id,x]=left.splice(i,1)[0], y={...x}; if (x.xs!==c.s){ y.s=c.s; y.xs=c.s; } if ((x.xq??null)!==(c.q??null)){ y.q=c.q; y.xq=c.q; } if (hsh(c.d)!==x.xh){ y.d=c.d; y.xh=hsh(c.d); } it[id]=y; rep.upd++; }
+      else { it[uid()]={n:c.n,s:c.s,...(c.q!=null?{q:c.q,xq:c.q}:{}),...(c.d?{d:c.d}:{}),xn:c.n,xs:c.s,xh:hsh(c.d),at:at++}; rep.add++; } }
+    for (const [id,x] of left){ delete it[id]; rep.rm.push(x.n); } inv.it=it; if (C.load) inv.wt=C.load; else delete inv.wt; }
+  if (P.pf){ inv.pf={...(inv.pf||{})}; for (const [k,v] of Object.entries(C.pf)) if (v) inv.pf[k]=v; }
+  return {cs:cs?jcp(cs):null,inv:jcp(inv),rep}; }
+
+/* 導入視窗：選檔 → 對應棋子 → 預覽 → 導入（可復原） */
+function openXlImport(presetId){
+  const m=$("#modal"), gm=S.isGM, okT=()=>Object.entries(S.tokens).filter(([,t])=>canControl(t)&&!isVeh(t));
+  let step="file", cards=[], bad=[], msg="", undo=null, done=[]; const pick={}, nm={}, P={num:true,inv:true,pf:true};
+  const close=()=>{ m.classList.remove("open"); m.innerHTML=""; m.onclick=null; m.oninput=null; m.onchange=null; m.onkeydown=null; renderPanel(); };
+  const norm=s=>String(s||"").replace(/[\s・·.]/g,"").toLowerCase();
+  const score=(C,t)=>{ const a=norm(C.name), b=norm(t.name), parts=C.name.split(/[\/／・\s(（:：)）]+/).map(norm).filter(x=>x.length>1); let s=0; if (a&&b){ if (a===b) s=6; else if (b.length>1&&a.includes(b)||parts.some(x=>b.includes(x))) s=5; } if (C.player&&norm(t.ownerName)===norm(C.player)) s=Math.max(s,3)+(s?1:0); if (norm(C.sheet)&&(norm(C.sheet)===b||norm(C.sheet)===norm(t.ownerName))) s=Math.max(s,3); return s; };
+  function auto(){ const T=okT(), L=[]; cards.forEach((C,i)=>{ if (!C.empty) T.forEach(([id,t])=>{ const s=score(C,t)-(C.hidden?.5:0); if (s>=3) L.push([s+(id===presetId?.4:0),i,id]); }); }); L.sort((a,b)=>b[0]-a[0]); const u=new Set(); for (const [,i,id] of L){ if (pick[i]||u.has(id)||(presetId&&id!==presetId)) continue; pick[i]=id; u.add(id); } }
+  const sel=()=>cards.map((C,i)=>[C,i]).filter(([,i])=>pick[i]);
+  const tokOf=i=>pick[i]==="+new"?{name:(nm[i]??cards[i].name)||cards[i].player||"新角色",size:cards[i].szk}:S.tokens[pick[i]];
+  function rowsHtml(t,t2){ const v=xlCardV(t2.cs), a=statNow(t2), b=t.cs?statNow(t):null, ks=xlDiff(t2).map(x=>x.k), L=ks.filter(k=>a[k]!==v[k]||(b&&b[k]!==a[k])); const same=ks.length-ks.filter(k=>a[k]!==v[k]).length;
+    return (ks.length?`<p class="hint">和卡上一樣：${same}／${ks.length} 項</p>`:`<p class="hint">這個檔案沒有存下算好的總數，沒辦法對照；數值照原始欄位帶入。</p>`)+(L.length?`<table class="xl-t"><tr><th></th>${b?"<th>現在</th>":""}<th>導入後</th><th>卡上</th></tr>${L.map(k=>`<tr${a[k]!==v[k]?' class="no"':""}><td>${esc(XL_NAME[k])}</td>${b?`<td>${b[k]}</td>`:""}<td>${a[k]}</td><td>${v[k]}${a[k]!==v[k]?` <b>差 ${Math.abs(a[k]-v[k])}</b>`:""}</td></tr>`).join("")}</table>`:""); }
+  function view(){ let h=`<div class="gate-card char-card"><div class="char-head"><h2 style="margin:0;flex:1">從 Excel 導入角色卡</h2><button class="close" data-xl="close" aria-label="關閉">×</button></div>`;
+    if (step==="file") h+=`<p class="hint">選你們的角色卡 .xlsx（Google 試算表：檔案 → 下載 → Microsoft Excel）。檔案只在這台裝置上讀，不會上傳。</p>
+      <div class="row"><button class="btn gm" data-xl="pick">選擇 Excel 檔</button><input type="file" id="xlFile" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" hidden></div>${msg?`<p class="${/^讀取/.test(msg)?"hint":"err"}" role="status">${esc(msg)}</p>`:""}`;
+    if (step==="map"){ const T=okT(), L=cards.map((C,i)=>[C,i]).filter(([C])=>!C.empty);
+      h+=`<p class="hint">選每一頁要放到哪個棋子。${gm?"「新增棋子」會放一個可認領的新棋子。":"只會列出你的棋子。"}</p>`+(L.length?`<div class="list">${L.map(([C,i])=>`<div class="item xl-m"><span class="nm">${esc(C.name||"（沒填名字）")}<br><span class="meta">${esc(C.sheet)}${C.player&&C.player!==C.sheet?"・"+esc(C.player):""}${C.hidden?"・隱藏頁":""}</span></span><select data-xp="${i}" aria-label="${esc(C.sheet)} 放到"><option value="">不導入</option>${gm?`<option value="+new" ${pick[i]==="+new"?"selected":""}>新增棋子</option>`:""}${T.map(([id,t])=>`<option value="${id}" ${pick[i]===id?"selected":""}>${esc(t.name)}${gm&&t.ownerName?`（${esc(t.ownerName)}）`:""}</option>`).join("")}</select>${pick[i]==="+new"?`<input type="text" data-xn="${i}" maxlength="24" value="${esc(nm[i]??C.name.slice(0,24))}" aria-label="棋子名稱"><span class="hint">棋子名稱所有人都看得到</span>`:""}</div>`).join("")}</div>`:`<p class="empty">這個檔案裡沒有填好的角色卡。</p>`)
+        +(bad.length?`<p class="err">這幾頁的版型認不出來，沒辦法導入：${esc(bad.join("、"))}</p>`:"")
+        +`<h3>要帶進來的</h3><div class="row fx-tight">${[["num","數值（屬性、技能、加值、防禦、能量池）"],["inv","裝備與攜帶物"],["pf","基本資料"]].map(([k,n])=>`<label class="switch"><input type="checkbox" data-xo="${k}" ${P[k]?"checked":""}>${n}</label>`).join("")}</div>
+        <div class="row" style="justify-content:space-between"><button class="btn" data-xl="back">重新選檔</button><button class="btn primary" data-xl="prev">預覽</button></div>`; }
+    if (step==="prev"){ if (P.num&&!V3()) h+=`<p class="err">這份角色卡用的是 3.26 的公式，這裡目前是 2.35，數字會對不上。${gm?"要改的話，到「戰鬥 → 紀錄」最上面切換規則版本。":"請 GM 確認規則版本。"}</p>`;
+      for (const [C,i] of sel()){ const t=tokOf(i); if (!t) continue; const r=xlApply(t,C,P), t2={...t,cs:r.cs,inv:r.inv}, x=r.rep;
+        h+=`<div class="fx-card"><b>${esc(C.name||C.sheet)}</b> <span class="meta">→ ${pick[i]==="+new"?"新棋子 ":""}${esc(t.name)}</span>`;
+        if (P.num){ h+=rowsHtml(t,t2)+`<p class="hint">角色卡加值 ${Object.keys(C.xb).length} 條${Object.values(C.xb).some(q=>q.opt)?`（其中 ${Object.values(C.xb).filter(q=>q.opt).length} 條有條件，先關著）`:""}</p>`;
+          if (x.cover.length) h+=`<p class="hint">網站上的技能已經有，不重複算：${esc(x.cover.join("、"))}</p>`; if (x.zero.length) h+=`<p class="hint">你手填的修正會歸零，改用角色卡加值：${esc(x.zero.join("、"))}</p>`;
+          if (C.todo.length) h+=`<details><summary class="hint">沒有自動帶進計算的 ${C.todo.length} 項</summary>${C.todo.map(q=>`<p class="hint">・${esc(q)}</p>`).join("")}</details>`; }
+        if (P.inv) h+=`<p class="hint">裝備 ${C.items.filter(q=>q.s!=="carry"&&q.s!=="store").length}、攜帶物 ${C.items.filter(q=>q.s==="carry").length}${C.items.some(q=>q.s==="store")?`、未攜帶 ${C.items.filter(q=>q.s==="store").length}`:""}（新增 ${x.add}、更新 ${x.upd}${x.rm.length?`、移除 ${x.rm.length}：${esc(x.rm.join("、"))}`:""}）</p>`;
+        h+=`</div>`; }
+      h+=`<p class="hint">武器、技能、傷勢、頭像和位置都不會動。</p><div class="row" style="justify-content:space-between"><button class="btn" data-xl="map">上一步</button><button class="btn gm" data-xl="go">導入 ${sel().length} 個角色</button></div>`; }
+    if (step==="done") h+=`<p>已導入：${esc(done.map(x=>x.n).join("、"))}</p><p class="hint">數值和對照表在「角色卡」，裝備與攜帶物在「物品」。</p><div class="row" style="justify-content:space-between"><button class="btn" data-xl="undo">復原這次導入</button><button class="btn primary" data-xl="see">看角色卡</button></div>`;
+    m.innerHTML=h+`</div>`; m.classList.add("open"); }
+  async function load(f){ step="file"; msg="讀取中…"; view(); try{ const L=await xlsxOpen(f); cards=[]; bad=[]; for (const k in pick) delete pick[k]; for (const s of L){ const C=xlCard(await s.load(),s.name,s.hidden); if (C&&C.bad) bad.push(`${C.sheet}（找不到${C.why}）`); else if (C) cards.push(C); }
+      if (!cards.length&&!bad.length){ msg="這個檔案裡找不到認得的角色卡。目前支援「無限恐怖 3.0」這一系列的 Excel 角色卡（有「角色名稱、屬性、衍生屬性」的那種）"; view(); return; } msg=""; auto(); step="map"; }catch(e){ msg=e&&e.message||"讀不了這個檔案"; } view(); }
+  function go(){ undo=[]; done=[]; let i0=0; for (const [C,i] of sel()){ const nw=pick[i]==="+new", t=tokOf(i); if (!t||(!nw&&!canControl(t))) continue; const r=xlApply(t,C,P);
+      if (nw){ const id="pc"+uid(), n=Object.keys(S.tokens).length, p=mgSpot(n); putToken(id,jcp({name:String(t.name).slice(0,24),size:C.szk,color:PALETTE[(n+i0++)%PALETTE.length],vision:20,claimable:true,hidden:false,at:Date.now(),createdBy:S.me,x:p.x,y:p.y,...(r.cs?{cs:r.cs}:{}),inv:r.inv})); undo.push({id,nw:true}); done.push({id,n:t.name}); }
+      else { const id=pick[i]; undo.push({id,cs:t.cs||null,inv:t.inv||null}); patchToken(id,{...(P.num&&r.cs?{cs:r.cs}:{}),...(P.inv||P.pf?{inv:r.inv}:{})}); done.push({id,n:t.name}); } }
+    if (gm&&done.length) fxLog(`GM 從 Excel 導入 ${done.length} 個角色卡`); step="done"; view(); }
+  m.oninput=e=>{ const n=e.target.dataset.xn; if (n!=null) nm[n]=e.target.value; };
+  m.onchange=e=>{ const d=e.target.dataset; if (e.target.id==="xlFile"){ const f=e.target.files[0]; e.target.value=""; if (f) load(f); return; }
+    if (d.xo){ P[d.xo]=e.target.checked; return; }
+    if (d.xp!=null){ const v=e.target.value; if (v&&v!=="+new") for (const k in pick) if (pick[k]===v) delete pick[k]; if (v) pick[d.xp]=v; else delete pick[d.xp]; view(); } };
+  m.onclick=e=>{ if (e.target===m) return close(); const b=e.target.closest("button[data-xl]"); if (!b) return; const a=b.dataset.xl;
+    if (a==="close") return close(); if (a==="pick"){ $("#xlFile").click(); return; } if (a==="back"){ step="file"; msg=""; } if (a==="map") step="map";
+    if (a==="prev"){ if (!sel().length){ toast("先選至少一頁要放到哪個棋子"); return; } if (!P.num&&!P.inv&&!P.pf){ toast("至少勾選一種要帶進來的資料"); return; } step="prev"; }
+    if (a==="go") return go();
+    if (a==="undo"){ for (const u of undo||[]){ if (!S.tokens[u.id]) continue; if (u.nw) deleteTokenFull(u.id); else patchToken(u.id,{cs:u.cs,inv:u.inv}); } toast("已復原這次導入"); return close(); }
+    if (a==="see"){ const id=done[0]&&done[0].id; close(); if (id&&S.tokens[id]){ S.fx.who=id; S.fx.sub=S.tokens[id].cs&&P.num?"sheet":"inv"; openSheet("fight"); } return; }
+    view(); m.firstChild.scrollTop=0; };
+  m.onkeydown=e=>{ if (e.key==="Escape") close(); };
+  view(); }
+
+/* 角色卡頁：和卡上對照、角色卡加值 */
+function xlSheetHtml(t,who){ if (S.spec) return ""; const c=csOf(t), xl=c.xl;
+  let h=`<div class="row fx-tight"><button class="btn sm" data-act="fxXlOpen" data-id="${who}">${xl?"重新導入 Excel 角色卡":"從 Excel 導入角色卡"}</button></div>`; if (!xl) return h;
+  const D=xlDiff(t), no=D.filter(x=>x.d), X=Object.entries(c.xb||{}).filter(([,x])=>x), bf=c.bf||{};
+  h+=`<h3 data-en="CHECK">和 Excel 對照</h3>`;
+  if (!V3()) h+=`<p class="err">這張卡是 3.26 的公式，房間目前是 2.35，兩版算法不同，所以先不對照。</p>`;
+  else h+=no.length?`<div class="list">${no.map(x=>{ const row=XL_ROW.find(r=>r[0]===x.k), dup=x.d>0&&X.find(([,q])=>xbOn(c,q)&&(q.k===x.k||(x.k==="def"&&q.tg==="def"))&&nz(q.v)===x.d);
+      return `<div class="item xl-d"><span class="nm"><b>${esc(XL_NAME[x.k])}</b> 卡上 ${x.card}・網站 ${x.now}<br><span class="meta">${x.d>0?`網站多 ${x.d}${dup?`：「${esc(dup[1].n||dup[1].src)}」可能和技能重複算了`:"：可能有加值算了兩次，或網站上有新加的能力"}`:`網站少 ${-x.d}：卡上可能改過公式，或有加值被關掉`}</span></span>${dup?`<button class="btn sm" data-act="fxXbOff" data-id="${esc(dup[0])}">關掉卡上那條</button>`:x.d<0&&row?`<button class="btn sm" data-act="fxXbFix" data-id="${x.k}">補上 ${-x.d}</button>`:""}</div>`; }).join("")}</div>${D.length-no.length?`<p class="hint">其他 ${D.length-no.length} 項和卡上一樣。</p>`:""}`:`<p class="hint">${D.length?`✓ ${D.length} 項都和卡上一樣。`:"導入的檔案沒有存下算好的總數，沒辦法對照。"}</p>`;
+  const todo=Object.values(xl.todo||{}); if (todo.length) h+=`<details><summary class="hint">卡上有、沒有自動帶進計算的 ${todo.length} 項</summary>${todo.map(q=>`<p class="hint">・${esc(q)}</p>`).join("")}</details>`;
+  if (X.length){ const tg=Object.entries(bf).filter(([,b])=>b&&(bMode(b)==="passive"||bMode(b)==="toggle"));
+    h+=`<h3 data-en="IMPORTED">角色卡加值</h3><p class="hint">在網站做了同一個能力，就把加值<b>搬進去</b>，不要再填一次。</p><div class="list">${X.sort((p,q)=>nz(p[1].at)-nz(q[1].at)).map(([k,x])=>{ const b=x.to&&bf[x.to];
+      return `<div class="item xl-b${xbOn(c,x)?"":" off"}"><label class="switch"><input type="checkbox" data-fx="xbo:${esc(k)}" ${xbOn(c,x)?"checked":""} ${x.to?"disabled":""} aria-label="計入"></label><span class="nm"><b>${esc(XL_NAME[x.k]||x.ty)} ${sgn(nz(x.v))}</b> ${esc(x.n||"")} <span class="meta">${esc(x.src||"")}${x.opt?"・有條件":""}</span>${x.to?`<br><span class="meta">${b?`由「${esc(b.n||"技能")}」計算${nz(x.mv)!==nz(x.v)?`（搬的時候是 ${sgn(nz(x.mv))}，卡上已改成 ${sgn(nz(x.v))}）`:""}`:"原本負責計算的技能已經刪掉了"}</span>`:""}</span>${x.to?`<button class="btn sm" data-act="fxXbBack" data-id="${esc(k)}">拿回來</button>`:`<select data-fx="xbm:${esc(k)}" aria-label="搬進技能"><option value="">搬進…</option>${tg.map(([id,q])=>`<option value="${id}">${esc(q.n||"技能")}${bMode(q)==="toggle"?"（開關）":""}</option>`).join("")}<option value="+new">＋建立新的被動</option></select>`}${x.d?`<details class="xl-n"><summary class="meta">備註</summary><div class="hint" style="white-space:pre-line">${esc(x.d)}</div></details>`:""}</div>`; }).join("")}</div>`; }
+  return h; }
+function xbMove(who,k,to){ const t=S.tokens[who], cs=jcp(t.cs), x=(cs.xb||{})[k]; if (!x||x.to) return; cs.bf=cs.bf||{};
+  if (to==="+new"){ to=uid(); x.nw=true; cs.bf[to]={n:String(x.n||`${XL_NAME[x.k]||x.ty}${sgn(nz(x.v))}`).slice(0,20),mode:"passive",act:"none",at:Date.now(),eff:{}}; } const b=cs.bf[to]; if (!b) return;
+  const te=uid(); b.eff={...(b.eff||{}),[te]:{tg:x.tg,v:nz(x.v),ty:BTYPES.includes(x.ty)?x.ty:"無名",at:Date.now()}}; Object.assign(x,{to,te,mv:nz(x.v)}); delete x.off; delete x.auto;
+  patchCs(who,cs); toast(`已搬進「${b.n}」`); }
+function xbClick(a,id,who,t){ const cs=jcp(t.cs), x=(cs.xb||{})[id];
+  if (a==="fxXbOff"){ if (!x) return; x.off=true; patchCs(who,cs); return; }
+  if (a==="fxXbBack"){ if (!x) return; const b=(cs.bf||{})[x.to]; if (b&&b.eff&&x.te&&!x.auto) delete b.eff[x.te]; if (b&&x.nw&&!Object.keys(b.eff||{}).length) delete cs.bf[x.to]; for (const f of ["to","te","mv","auto","off","nw"]) delete x[f]; patchCs(who,cs); return; }
+  if (a==="fxXbFix"){ const r=XL_ROW.find(q=>q[0]===id), d=xlDiff(t).find(q=>q.k===id); if (!r||!d||!d.d) return; const k="fix_"+id, o=(cs.xb||{})[k], v=(o&&!o.off&&!o.to?nz(o.v):0)-d.d; cs.xb={...(cs.xb||{})}; if (v) cs.xb[k]={k:id,tg:r[3],ty:r[4]||"差額",v,n:"和卡上的差額",src:"補差額",at:900}; else delete cs.xb[k]; patchCs(who,cs); } }
+
+/* 物品分頁：裝備、攜帶物、基本資料 */
+function invHtml(t,who){ const inv=t.inv||{}, L=Object.entries(inv.it||{}).filter(([,x])=>x), ord=Object.fromEntries(IV_SLOT.map(([k],i)=>[k,i])), O=S.fx.ivO=S.fx.ivO||{}, pf=inv.pf||{};
+  L.sort((p,q)=>nz(ord[p[1].s])-nz(ord[q[1].s])||nz(p[1].at)-nz(q[1].at)); const eq=L.filter(([,x])=>x.s!=="carry"&&x.s!=="store"), ca=L.filter(([,x])=>x.s==="carry"), st=L.filter(([,x])=>x.s==="store");
+  const row=([id,x])=>{ const o=!!O[id]; return `<div class="item iv${x.q===0?" off":""}"><button class="iv-n" data-act="fxIvOpen" data-id="${id}" aria-expanded="${o}">${x.s!=="carry"&&x.s!=="store"?`<span class="meta">${esc((IV_SLOT.find(q=>q[0]===x.s)||[,""])[1])}</span>`:""}<b>${esc(x.n||"未命名")}</b></button>${x.q!=null?`<button class="btn sm" data-act="fxIvQ" data-id="${id}" data-v="-1" aria-label="減 1" ${x.q<=0?"disabled":""}>−</button><span class="num">${nz(x.q)}</span><button class="btn sm" data-act="fxIvQ" data-id="${id}" data-v="1" aria-label="加 1">＋</button>`:""}</div>`
+    +(o?`<div class="fx-card"><div class="fx-grid"><label class="wide"><span>名稱</span><input type="text" data-fx="iv:${id}.n" value="${esc(x.n||"")}" maxlength="40"></label>${fxSel("放在",`iv:${id}.s`,IV_SLOT,x.s)}${fxN("數量",`iv:${id}.q`,x.q,{ph:"不計"})}</div><label class="iv-d"><span class="hint">說明</span><textarea data-fx="iv:${id}.d" rows="${Math.min(12,Math.max(3,String(x.d||"").split("\n").length+1))}" maxlength="1500">${esc(x.d||"")}</textarea></label><div class="row"><button class="btn sm warn" data-act="fxIvDel" data-id="${id}">刪除這個物品</button></div></div>`:""); };
+  const add=(s,n)=>`<div class="row"><button class="btn sm" data-act="fxIvAdd" data-v="${s}">＋ ${n}</button></div>`;
+  let h=`<div class="row fx-tight"><button class="btn sm" data-act="fxXlOpen" data-id="${who}">從 Excel 導入</button></div>`;
+  h+=`<h3 data-en="EQUIPMENT">裝備</h3>${eq.length?`<div class="list">${eq.map(row).join("")}</div>`:`<p class="empty">還沒有裝備。</p>`}${add("armor","新增裝備")}`;
+  h+=`<h3 data-en="CARRIED">隨身物品</h3>${nz(inv.wt)?`<p class="hint">負重 ${nz(inv.wt)} 公斤（卡上填的）</p>`:""}${ca.length?`<div class="list">${ca.map(row).join("")}</div>`:`<p class="empty">還沒有攜帶物。</p>`}${add("carry","新增物品")}`;
+  if (st.length) h+=`<h3 data-en="STORED">未攜帶</h3><div class="list">${st.map(row).join("")}</div>`;
+  h+=`<p class="hint">這裡只是清單，不會自動加到數值。防禦和武器在「角色卡」設定。</p>`;
+  h+=`<h3 data-en="PROFILE">基本資料</h3><div class="fx-grid">${PF_F.map(([k,n])=>`<label><span>${n}</span><input type="text" data-fx="pf:${k}" value="${esc(pf[k]||"")}" maxlength="30"></label>`).join("")}<label class="wide"><span>全名</span><input type="text" data-fx="pf:full" value="${esc(pf.full||"")}" maxlength="40"></label></div><label class="iv-d"><span class="hint">外貌</span><textarea data-fx="pf:look" rows="3" maxlength="600">${esc(pf.look||"")}</textarea></label><p class="hint">只有你和 GM 的畫面會顯示。</p>`;
+  return h; }
+function ivChange(scope,path,el){ const who=fxWho(), t=S.tokens[who]; if (!t||!canControl(t)) return;
+  if (scope==="pf"){ patchToken(who,{inv:setPath(t.inv||{},"pf."+path,el.value.trim().slice(0,600))}); return; }
+  if (scope==="xbo"){ if (((csOf(t).xb||{})[path])) patchCs(who,setPath(t.cs,`xb.${path}.off`,!el.checked)); renderPanel(); return; }
+  if (scope==="xbm"){ if (el.value) xbMove(who,path,el.value); renderPanel(); return; }
+  const [id,f]=path.split("."), x=((t.inv||{}).it||{})[id]; if (!x) return; let v=el.value;
+  if (f==="q") v=v===""?null:clamp(Math.round(nz(v)),0,9999); else if (f==="n") v=v.trim().slice(0,40)||"未命名"; else v=v.trim().slice(0,1500);
+  patchToken(who,{inv:setPath(t.inv,`it.${id}.${f}`,v)}); renderPanel(); }
+function ivClick(a,id,v,who,t){ const inv=jcp(t.inv); inv.it=inv.it||{};
+  if (a==="fxIvOpen"){ const O=S.fx.ivO=S.fx.ivO||{}; O[id]=!O[id]; renderPanel(); return; }
+  if (a==="fxIvAdd"){ const n=uid(); inv.it[n]={n:v==="carry"?"新物品":"新裝備",s:v,at:Date.now()}; (S.fx.ivO=S.fx.ivO||{})[n]=true; }
+  else if (!inv.it[id]) return;
+  else if (a==="fxIvQ") inv.it[id].q=clamp(nz(inv.it[id].q)+ +v,0,9999);
+  else if (a==="fxIvDel") delete inv.it[id];
+  patchToken(who,{inv}); renderPanel(); }
 
 /* ============ 存檔 ============ */
 async function saveSnapshot(){
