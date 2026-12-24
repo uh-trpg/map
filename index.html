@@ -110,6 +110,8 @@ canvas{display:block;width:100%;height:100%}
 #turnBar .tb:disabled{cursor:default}
 #turnBar .pic{display:flex;flex-direction:column;align-items:stretch;width:46px;padding-right:10px}
 #turnBar .av{width:36px;height:36px;overflow:hidden;display:grid;place-items:center;font-size:15px;font-weight:700;line-height:1;color:#fff;border:2px solid #1b1b1b;text-shadow:0 1px 2px rgba(0,0,0,.8);opacity:.85;transition:opacity .12s}
+#turnBar .av{--c:9px;--bw:2px;--bc:#1b1b1b;position:relative;clip-path:polygon(0 0,100% 0,100% calc(100% - var(--c)),calc(100% - var(--c)) 100%,0 100%)}
+#turnBar .av::after{content:"";position:absolute;right:calc(-1*var(--bw));bottom:calc(-1*var(--bw));width:calc(var(--c) + var(--bw)*1.42);height:calc(var(--c) + var(--bw)*1.42);background:linear-gradient(135deg,transparent 50%,var(--bc) 50%)}
 #turnBar .av img{width:100%;height:100%;object-fit:cover;display:block}
 #turnBar .hp{display:flex;width:36px;height:6px;background:#0c0c0c;border:1px solid #1b1b1b;border-top:0;overflow:hidden}
 #turnBar .hp i{display:block;height:100%}
@@ -117,7 +119,7 @@ canvas{display:block;width:100%;height:100%}
 #turnBar .tb:hover .lb,#turnBar .tb:focus-visible .lb,#turnBar .now .lb{opacity:1}
 #turnBar .tb:hover .av,#turnBar .now .av{opacity:1}
 #turnBar .now .pic{width:56px}
-#turnBar .now .av{width:46px;height:46px;border:3px solid var(--acc)}
+#turnBar .now .av{--c:12px;--bw:3px;--bc:var(--acc);width:46px;height:46px;border:3px solid var(--acc)}
 #turnBar .now .hp{width:46px}
 #turnBar .now .lb{background:var(--acc);color:var(--acc-ink);font-weight:700}
 #turnBar .out .av{filter:grayscale(1);opacity:.4}
@@ -220,7 +222,7 @@ input[type=color]{width:40px;height:34px;padding:0;border:1px solid var(--line);
 @media (hover:hover){.item:hover{background:linear-gradient(var(--trace),var(--trace)) 0 0/3px 100% no-repeat}}
 .item.cur{background:var(--chip);box-shadow:inset 6px 0 0 var(--acc);padding-left:14px;padding-right:8px}
 .item.cur .btn:not(.gm):not(.primary){--bg:var(--panel)}
-.item .dot{width:14px;height:14px;flex:0 0 14px;box-shadow:inset 0 0 0 1px rgba(0,0,0,.25)}
+.item .dot{width:16px;height:16px;flex:0 0 16px;clip-path:polygon(0 0,100% 0,100% 68%,68% 100%,0 100%)}
 .item .nm{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600}
 .item .meta,.meta{font-size:12px;color:var(--ink-2)}
 .hint{font-size:13px;color:var(--ink-2);margin:4px 0}
@@ -309,7 +311,7 @@ input[type=color]{width:40px;height:34px;padding:0;border:1px solid var(--line);
 .pat-mini i.on{background:var(--fx,#d9483b)}.pat-mini i.me{background:#ededed}
 .crop-wrap{display:flex;justify-content:center;background:#111;padding:6px;margin:8px 0;touch-action:none}
 #cropCv{display:block;touch-action:none;cursor:move}
-.tokthumb{width:40px;height:40px;object-fit:cover;box-shadow:0 0 0 1px var(--line);flex:0 0 auto}
+.tokthumb{width:44px;height:44px;object-fit:cover;clip-path:polygon(0 0,100% 0,100% 79%,79% 100%,0 100%);flex:0 0 auto}
 
 /* 戰鬥與角色卡 */
 .fx-sub{display:flex;margin:0 0 14px;background:var(--chip)}
@@ -1243,93 +1245,46 @@ function lineLabel(x0,y0,x1,y1,text){
   ctx.fillStyle=ACC; ctx.beginPath(); ctx.arc(x0,y0,4,0,7); ctx.arc(x1,y1,4,0,7); ctx.fill();
   pill((x0+x1)/2,(y0+y1)/2-16,text);
 }
-const pxTokCache = new Map();
-function pxTokenSprite(col, isMine){
-  const k = col + "|" + (isMine ? 1 : 0);
-  if (pxTokCache.has(k)) return pxTokCache.get(k);
-  const c = document.createElement("canvas"); c.width = 24; c.height = 24;
-  const g = c.getContext("2d");
-  const hi = mixHex(col, "#ffffff", 0.34), lo = mixHex(col, "#000000", 0.36);
-  const rim = isMine ? ACC : "#ededed", rimHi = "#ffffff", rimLo = isMine ? "#8f8c00" : "#7c7b72";
-  for (let y = 0; y < 24; y++) for (let x = 0; x < 24; x++) {
-    const dx = x - 11.5, dy = y - 11.5, d = Math.hypot(dx, dy);
-    if (d > 11.4) continue;
-    let p = col;
-    if (d > 10.1) p = "#0b0f0f";
-    else if (d > 8.6) p = (dx + dy < -3) ? rimHi : (dx + dy > 4) ? rimLo : rim;
-    else if (d > 7.7) p = "#141a1b";
-    else {
-      if (dx + dy < -3.5) p = ((x + y) & 1) ? hi : col;
-      else if (dx + dy > 4.2) p = ((x + y) & 1) ? lo : col;
-      // 中心微弱盾牌徽章底紋
-      if (Math.abs(dx) <= 3.6 && dy >= -3.5 && dy <= 4.5 && Math.abs(dx) + Math.max(0, dy - 1.5) <= 4.5) {
-        p = ((x + y) & 1) ? mixHex(p, "#ffffff", 0.14) : p;
-      }
-    }
-    g.fillStyle = p; g.fillRect(x, y, 1, 1);
-  }
-  pxTokCache.set(k, c); return c;
-}
-function octPath(cx, cy, r){
-  const k = r * 0.42;
-  ctx.beginPath();
-  ctx.moveTo(cx - k, cy - r); ctx.lineTo(cx + k, cy - r);
-  ctx.lineTo(cx + r, cy - k); ctx.lineTo(cx + r, cy + k);
-  ctx.lineTo(cx + k, cy + r); ctx.lineTo(cx - k, cy + r);
-  ctx.lineTo(cx - r, cy + k); ctx.lineTo(cx - r, cy - k);
-  ctx.closePath();
-}
+/* 棋子：切掉右下角的方牌，和可以按的按鈕同一個形狀。cut＝切角大小，內縮時斜邊的框線也等寬 */
+function tilePath(x,y,w,cut){ ctx.beginPath(); ctx.moveTo(x,y); ctx.lineTo(x+w,y); ctx.lineTo(x+w,y+w-cut); ctx.lineTo(x+w-cut,y+w); ctx.lineTo(x,y+w); ctx.closePath(); }
+const tileIn=(x,y,w,cut,d)=>tilePath(x+d,y+d,w-2*d,Math.max(0,cut-.586*d));
+function inkOn(hex){ const m=/^#?([0-9a-f]{6})$/i.exec(hex||""); if (!m) return "#ffffff"; const n=parseInt(m[1],16); return ((n>>16)*.299+((n>>8)&255)*.587+(n&255)*.114)>165?"#161616":"#ffffff"; }
 function drawToken(t,s,hitCells){
-  const f=FOOT[t.size]||1, cx=Math.round((t.x+f/2)*s), cy=Math.round((t.y+f/2)*s), r=Math.max(5, Math.round(f*s/2*0.88));
-  ctx.globalAlpha = t.hidden ? .5 : 1;
+  const f=FOOT[t.size]||1, cx=Math.round((t.x+f/2)*s), cy=Math.round((t.y+f/2)*s), r=Math.max(5, Math.round(f*s/2*0.84));
+  const w=r*2, x0=cx-r, y0=cy-r, cut=Math.max(3,Math.round(Math.min(r*.42,s*.3))), b1=Math.max(1,Math.round(s*.035)), b2=b1+Math.max(1,Math.round(s*.05));
+  const mine=t.ownerId===S.me, name=t.name||"?", hp=t.cs?hpOf(t):null, st=hp?hpState(hp):{k:"ok"}, dead=st.k==="dead", bar=!!hp && canSeeStats(t) && hp.max>0;
+  const a0=t.hidden?.62:1; ctx.globalAlpha=a0;
   let hit=false; for(let y=Math.floor(t.y);y<Math.ceil(t.y+f)&&!hit;y++) for(let x=Math.floor(t.x);x<Math.ceil(t.x+f);x++) if(hitCells.has(x+","+y)){hit=true;break;}
-  const ce=currentEntry(), isTurn=ce && ce.tid===t.id, col=t.color||"#3f8f96";
+  const ce=currentEntry(), isTurn=ce && ce.tid===t.id, col=dead?"#4a4a4a":t.color||"#3f8f96";
   if (isTurn && !REDUCE_MOTION) keepAnimating();
-  // 地面點陣陰影
-  ctx.fillStyle="rgba(0,0,0,.42)";
-  ctx.fillRect(cx-r+2, cy+r-Math.max(2,Math.round(r*.28)), r*2-4, Math.max(3,Math.round(r*.36)));
+  ctx.fillStyle="rgba(0,0,0,.4)"; tilePath(x0+Math.round(s*.05),y0+Math.round(s*.07),w,cut); ctx.fill();
+  ctx.fillStyle="#161616"; tilePath(x0,y0,w,cut); ctx.fill();
+  ctx.fillStyle=mine?ACC:"#ededed"; tileIn(x0,y0,w,cut,b1); ctx.fill();
+  ctx.fillStyle=col; tileIn(x0,y0,w,cut,b2); ctx.fill();
   const tim=t.img && tokImg(t.img);
-  if (tim){
-    ctx.save(); octPath(cx,cy,r); ctx.clip(); ctx.drawImage(tim,cx-r,cy-r,r*2,r*2); ctx.restore();
-    octPath(cx,cy,r); ctx.lineWidth=Math.max(2,s*0.08); ctx.strokeStyle="#0b0f0f"; ctx.stroke();
-    octPath(cx,cy,Math.max(2,r-1)); ctx.lineWidth=Math.max(1.5,s*0.05); ctx.strokeStyle=t.ownerId===S.me?ACC:"#ededed"; ctx.stroke();
-  } else {
-    const sp = pxTokenSprite(col, t.ownerId===S.me);
-    ctx.save(); ctx.imageSmoothingEnabled=false; ctx.drawImage(sp, cx-r, cy-r, r*2, r*2); ctx.restore();
-  }
-  if (hit){ pxBrackets(cx-r-3, cy-r-3, r*2+6, r*2+6, Math.max(4,r*.4), Math.max(2,s*.07), "#ff5a4a"); }
+  ctx.textAlign="center"; ctx.textBaseline="middle";
+  if (tim || t.hidden || dead){ ctx.save(); tileIn(x0,y0,w,cut,b2); ctx.clip();
+    if (tim) ctx.drawImage(tim,x0+b2,y0+b2,w-2*b2,w-2*b2);
+    if (tim && dead){ ctx.fillStyle="rgba(30,30,30,.68)"; ctx.fillRect(x0,y0,w,w); }
+    if (t.hidden){ ctx.strokeStyle="rgba(255,255,255,.5)"; ctx.lineWidth=1.5; ctx.beginPath(); for (let d=-w; d<w; d+=7){ ctx.moveTo(x0+d,y0+w); ctx.lineTo(x0+d+w,y0); } ctx.stroke(); }
+    ctx.restore(); }
+  if (!tim && r>=8){ ctx.font=`900 ${Math.max(10,Math.min(r*.98,64))}px "Noto Sans TC",sans-serif`; ctx.fillStyle=inkOn(col); ctx.fillText([...name][0],cx,cy+Math.round(r*.05)); }
+  if (hit) pxBrackets(x0-3, y0-3, w+6, w+6, Math.max(4,r*.4), Math.max(2,s*.07), "#ff5a4a");
   if (isTurn){
     const pulse=REDUCE_MOTION?0:Math.round(Math.sin(performance.now()/240)*2);
-    pxBrackets(cx-r-4-pulse, cy-r-4-pulse, r*2+8+pulse*2, r*2+8+pulse*2, Math.max(5,r*.48), Math.max(2,s*.08), ACC);
+    pxBrackets(x0-5-pulse, y0-5-pulse, w+10+pulse*2, w+10+pulse*2, Math.max(5,r*.48), Math.max(2,s*.08), ACC);
   }
-  if (S.sel===t.id){
-    const pad = isTurn ? 8 : 4;
-    pxBrackets(cx-r-pad, cy-r-pad, r*2+pad*2, r*2+pad*2, Math.max(5,r*.45), Math.max(2,s*.07), "#ffffff");
-  }
-  if (hoverTok===t.id && S.sel!==t.id){
-    pxBrackets(cx-r-3, cy-r-3, r*2+6, r*2+6, Math.max(4,r*.38), Math.max(1.5,s*.05), hexA(ACC,.85));
-  }
-  const name=t.name||"?";
-  const inner = r*2 > 56 ? name : [...name][0];
-  ctx.fillStyle="#fff"; ctx.textAlign="center"; ctx.textBaseline="middle";
-  if (!tim){
-    const fs=Math.max(9, Math.min(r*0.78, 21)); ctx.font=`700 ${fs}px "Noto Sans TC",sans-serif`;
-    let txt=inner; while (ctx.measureText(txt).width > r*1.65 && txt.length>1) txt=txt.slice(0,-1);
-    ctx.fillStyle="rgba(8,12,12,.85)"; ctx.fillText(txt,cx+1,cy+2);
-    ctx.fillStyle="#ffffff"; ctx.fillText(txt,cx,cy+1);
-  }
-  if ((tim || r*2 <= 56) && s>=26){
-    ctx.font='600 11px "Noto Sans TC",sans-serif'; const wd=Math.round(ctx.measureText(name).width)+12, ny=cy+r+3;
-    ctx.fillStyle=isTurn?ACC:"rgba(22,22,22,.92)"; ctx.fillRect(Math.round(cx-wd/2),ny,wd,17);
-    ctx.fillStyle=isTurn?"#161616":"#ffffff"; ctx.fillText(name,cx,ny+8.5);
-  }
-  if (t.hidden){ ctx.font='700 10px "Noto Sans TC",sans-serif'; ctx.fillStyle=ACC; ctx.fillText("隱藏",cx,cy-r-7); }
-  if (t.cs){ const hp=hpOf(t), bw=Math.max(20,Math.round(r*1.75)), bx=Math.round(cx-bw/2), by=cy-r-(t.hidden?17:10);
-    if (canSeeStats(t) && hp.max>0){ ctx.fillStyle="#0a0f0f"; ctx.fillRect(bx-1,by-1,bw+2,6); let x=bx;
-      for (const [n,c2] of [[hp.ok,"#4fbf6a"],[hp.b,"#e6c35a"],[hp.l,"#e0702e"],[hp.a,"#c01f1f"]]){ if(!n) continue; const ww=bw*n/hp.max; ctx.fillStyle=c2; ctx.fillRect(x,by,ww,4); x+=ww; } }
-    const st=hpState(hp); if (st.k!=="ok"){ ctx.font='700 11px "Noto Sans TC",sans-serif'; const tx=st.k==="dead"?(st.n==="摧毀"?"摧毀":"死亡"):st.k==="dying"?"瀕死":"昏迷", tw=Math.round(ctx.measureText(tx).width)+10; ctx.fillStyle=st.k==="dead"?"#4a0d0d":"#8c3214"; ctx.fillRect(Math.round(cx-tw/2),cy-8,tw,16); ctx.strokeStyle="#0b0f0f"; ctx.lineWidth=1; ctx.strokeRect(Math.round(cx-tw/2)+.5,cy-7.5,tw-1,15); ctx.fillStyle="#fff"; ctx.fillText(tx,cx,cy+.5); }
-    const nc=Object.keys(cbOf(t).conds||{}).length; if (nc && s>=26){ const ux=Math.round(cx+r*.72), uy=Math.round(cy-r*.72); ctx.font='700 10px Saira,sans-serif'; ctx.fillStyle="#7b4bc9"; ctx.fillRect(ux-6,uy-6,12,12); ctx.strokeStyle="#0b0f0f"; ctx.lineWidth=1; ctx.strokeRect(ux-6.5,uy-6.5,13,13); ctx.fillStyle="#fff"; ctx.fillText(String(nc),ux,uy+.5); } }
+  if (S.sel===t.id){ const pad=isTurn?10:5; pxBrackets(x0-pad, y0-pad, w+pad*2, w+pad*2, Math.max(5,r*.45), Math.max(2,s*.07), "#ffffff"); }
+  if (hoverTok===t.id && S.sel!==t.id) pxBrackets(x0-3, y0-3, w+6, w+6, Math.max(4,r*.38), Math.max(1.5,s*.05), hexA(ACC,.85));
+  if (bar){ const by=y0-8; ctx.fillStyle="#161616"; ctx.fillRect(x0,by,w,7); let x=x0+1; const bw=w-2; // 血條和棋子同寬
+    for (const [n,c2] of [[hp.ok,"#4fbf6a"],[hp.b,"#e6c35a"],[hp.l,"#e0702e"],[hp.a,"#c01f1f"]]){ if(!n) continue; const ww=Math.min(bw*n/hp.max,x0+1+bw-x); if (ww<=0) break; ctx.fillStyle=c2; ctx.fillRect(x,by+1,ww,5); x+=ww; } }
+  const band=(tx,y,fs,h,pad,bg,fg)=>{ ctx.font=`700 ${fs}px "Noto Sans TC",sans-serif`; const bw=Math.round(ctx.measureText(tx).width)+pad*2; ctx.fillStyle=bg; ctx.fillRect(Math.round(cx-bw/2),y,bw,h); ctx.fillStyle=fg; ctx.fillText(tx,cx,y+h/2+.5); };
   ctx.globalAlpha=1;
+  if (st.k!=="ok"){ const tx=dead?(st.n==="摧毀"?"摧毀":"死亡"):st.k==="dying"?"瀕死":"昏迷"; band(tx,y0+w-b2-15,11,15,4,dead?"#161616":st.k==="dying"||st.k==="bleed"?ACC:"#ededed",dead?"#ffffff":"#161616"); }
+  if (s>=26){ const fs=Math.round(clamp(s*.21,11,14)); band(name,y0+w+3,fs,fs+6,6,isTurn?ACC:"rgba(22,22,22,.92)",isTurn?"#161616":"#ffffff"); }
+  if (t.hidden) band("隱藏",y0-(bar?24:16),10,14,5,"#161616",ACC);
+  const nc=hp?Object.keys(cbOf(t).conds||{}).length:0;
+  if (nc && s>=26){ const q=Math.max(14,Math.round(s*.26)), ux=x0+w-Math.round(q*.6), uy=y0-Math.round(q*.4); ctx.fillStyle="#ededed"; ctx.fillRect(ux-1,uy-1,q+2,q+2); ctx.fillStyle="#161616"; ctx.fillRect(ux,uy,q,q); ctx.font=`700 ${Math.round(q*.75)}px Saira,sans-serif`; ctx.fillStyle="#ffffff"; ctx.fillText(String(nc),ux+q/2,uy+q/2+1); }
 }
 
 /* ============ 互動 ============ */
@@ -2067,6 +2022,7 @@ async function cropImage(file, {square=false, title="裁切圖片", hint=""}={})
     const cv=m.querySelector("#cropCv"), c2=cv.getContext("2d"), wrap=m.querySelector(".crop-wrap");
     let k=1, ox=0, oy=0, g=null;
     const layout=()=>{
+      if (!cv.isConnected) return; // 視窗已經關掉
       const dpr=window.devicePixelRatio||1, W=wrap.clientWidth||300, H=Math.min(window.innerHeight*0.55, 460);
       k=Math.min(W/iw, H/ih); const cw=Math.round(iw*k), ch=Math.round(ih*k);
       cv.style.width=cw+"px"; cv.style.height=ch+"px"; cv.width=Math.round(cw*dpr); cv.height=Math.round(ch*dpr);
@@ -2076,7 +2032,7 @@ async function cropImage(file, {square=false, title="裁切圖片", hint=""}={})
       const cw=iw*k, ch=ih*k, r={x:R0.x*k,y:R0.y*k,w:R0.w*k,h:R0.h*k};
       c2.clearRect(0,0,cw,ch); c2.drawImage(im,0,0,cw,ch);
       c2.fillStyle="rgba(0,0,0,.55)"; c2.beginPath(); c2.rect(0,0,cw,ch);
-      if (square){ c2.moveTo(r.x+r.w,r.y+r.h/2); c2.arc(r.x+r.w/2,r.y+r.h/2,r.w/2,0,Math.PI*2,true); }
+      if (square){ const q=r.w*.21; c2.moveTo(r.x,r.y); c2.lineTo(r.x,r.y+r.h); c2.lineTo(r.x+r.w-q,r.y+r.h); c2.lineTo(r.x+r.w,r.y+r.h-q); c2.lineTo(r.x+r.w,r.y); c2.closePath(); }
       else c2.rect(r.x+r.w,r.y,-r.w,r.h);
       c2.fill("evenodd");
       c2.strokeStyle="#fff"; c2.lineWidth=2; c2.setLineDash(square?[5,4]:[]); c2.strokeRect(r.x,r.y,r.w,r.h); c2.setLineDash([]);
@@ -2149,12 +2105,12 @@ function tokImg(id){
 }
 async function uploadTokImg(tid, file){
   if (!file || !S.tokens[tid]) return;
-  let cr; try{ cr=await cropImage(file,{square:true,title:"棋子圖片",hint:"框出要顯示在棋子上的部分（圓框內）。拖曳移動，拖四個角縮放。"}); }catch(err){ toast(err.message||"讀不到這張圖片"); return; }
+  let cr; try{ cr=await cropImage(file,{square:true,title:"棋子圖片",hint:"框出要顯示在棋子上的部分（亮的部分）。拖曳移動，拖四個角縮放。"}); }catch(err){ toast(err.message||"讀不到這張圖片"); return; }
   if (!cr) return;
   try{
     const data=encodeCrop(cr, 256, 60000, {alpha:true}); URL.revokeObjectURL(cr.url);
     const id=uid(); await ref(`${R}/images/${id}`).set({data, at:Date.now(), kind:"token"});
-    const im=new Image(); im.onload=()=>{ tokImgs[R+"/"+id]={img:im,src:data}; if (S.tokens[tid]) patchToken(tid,{img:id}); renderPanel(); toast(`棋子圖片已更新（${Math.round(data.length*0.75/1024)} KB）`); }; im.src=data;
+    const im=new Image(); await new Promise(ok=>{ im.onerror=ok; im.onload=()=>{ ok(); tokImgs[R+"/"+id]={img:im,src:data}; if (S.tokens[tid]) patchToken(tid,{img:id}); renderPanel(); toast(`棋子圖片已更新（${Math.round(data.length*0.75/1024)} KB）`); }; im.src=data; });
   }catch(err){ onWriteError(err); }
 }
 
@@ -5520,13 +5476,13 @@ async function changeGmPw(){
 /* ============ 首頁 ============ */
 /* 首頁主圖：一小塊戰場——格點、隊伍、輪到的人、瞄準線和還沒揭露的迷霧 */
 function heroSvg(){
-  const g=26, oct=(x,y,r,f,st,w)=>{ const k=r*.42; return `<path d="M${x-k} ${y-r}H${x+k}L${x+r} ${y-k}V${y+k}L${x+k} ${y+r}H${x-k}L${x-r} ${y+k}V${y-k}Z" fill="${f}" stroke="${st}" stroke-width="${w}"/>`; };
+  const g=26, tile=(x,y,r,f,st,w)=>{ const k=r*.62; return `<path d="M${x-r} ${y-r}H${x+r}V${y+r-k}L${x+r-k} ${y+r}H${x-r}Z" fill="${f}" stroke="${st}" stroke-width="${w}"/>`; };
   let pl=""; for (let y=1;y<7;y++) for (let x=1;x<20;x++) pl+=`M${x*g-3} ${y*g}h6M${x*g} ${y*g-3}v6`;
   const fog=`M${g*13} 0V${g*2}H${g*12}V${g*4}H${g*14}V${g*5}H${g*15}V${g*7}H${g*20}V0Z`, tx=g*11.5, ty=g*1.5, ex=g*15.5, ey=g*2.5;
   return `<svg viewBox="0 0 460 164" preserveAspectRatio="xMidYMin slice" aria-hidden="true"><defs><pattern id="hh" width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><path d="M0 0V7" stroke="#fff" stroke-opacity=".3" stroke-width="2.4"/></pattern></defs>
   <path d="${pl}" stroke="#fff" stroke-opacity=".2" stroke-width="1.2"/><path d="${fog}" fill="url(#hh)"/><path d="${fog}" fill="none" stroke="#fff" stroke-opacity=".75" stroke-width="1.6"/>
   <path d="M${tx+16} ${ty+4}L${ex-14} ${ey-3}" stroke="var(--acc)" stroke-width="2" stroke-dasharray="7 5"/>
-  ${oct(g*8.5,g*1.5,10,"#4a6fb0","#ededed",2)}${oct(g*9.5,g*2.5,10,"#4f9a4a","#ededed",2)}${oct(tx,ty,10,"#c2563f","#ededed",2)}${oct(ex,ey,10,"#1b1b1b","#ededed",2)}
+  ${tile(g*8.5,g*1.5,10,"#4a6fb0","#ededed",2)}${tile(g*9.5,g*2.5,10,"#4f9a4a","#ededed",2)}${tile(tx,ty,10,"#c2563f","#ededed",2)}${tile(ex,ey,10,"#1b1b1b","#ededed",2)}
   <path d="M${tx-15} ${ty-8}v-7h7M${tx+8} ${ty-15}h7v7M${tx+15} ${ty+8}v7h-7M${tx-8} ${ty+15}h-7v-7" fill="none" stroke="var(--acc)" stroke-width="2.6"/></svg>`;
 }
 function renderHome(msg){
