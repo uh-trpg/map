@@ -7,289 +7,351 @@
 <title>戰術地圖</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;600;700&family=Cinzel:wght@600;700&family=Noto+Sans+TC:wght@400;500;700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;600;700;900&family=Saira:wdth,wght@75..125,400..900&display=swap" rel="stylesheet">
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
 <style>
+/* 介面規則（改樣式前先看）：
+   1. 只有一種強調色 --acc，只代表「目前位置／可以按／要注意」，只拿來填滿，上面的字用 --acc-ink。換色只改這兩個變數。
+   2. 切掉右下角＝可以按；不能按的一律直角。沒有圓角、漸層、毛玻璃、柔和陰影。
+   3. 標題前面加 //，英文與數字用寬體 Saira，中文用黑體。編號和數字都要是真的資料。
+   4. 紅色只給刪除、錯誤與傷勢。
+   5. 地圖周圍的工具列固定深色；面板和視窗跟著淺色／深色主題。 */
 :root{
-  --ink:#1b2527; --ink-2:#526163; --paper:#eceee6; --panel:rgba(246,247,242,.92); --line:rgba(160,168,152,.55);
-  --table:#16201e; --brass:#b48323; --brass-2:#d9ab4b; --brass-ink:#fff9e8; --player:#287e85; --danger:#b83b3b;
-  --chip:#dfe3d8; --shadow:0 10px 32px rgba(10,18,18,.22); --glass:blur(14px) saturate(135%);
-  color-scheme: light;
+  --acc:#fffa00; --acc-ink:#161616;
+  --ink:#161616; --ink-2:#5c5c5c; --paper:#f4f4f2; --panel:#ffffff; --line:#d0d0cb; --chip:#e0e0db;
+  --table:#121212; --trace:#161616; --danger:#b3261e; --hatch:rgba(22,22,22,.2); --dice-bg:var(--acc); --dice-ink:var(--acc-ink);
+  --cut:8px; --snap:cubic-bezier(.16,1,.3,1); --mech:cubic-bezier(.7,0,.2,1);
+  --wide:"Saira","Noto Sans TC",system-ui,sans-serif;
+  --hatching:repeating-linear-gradient(-45deg,var(--hatch) 0 1.5px,transparent 1.5px 6.5px);
+  color-scheme:light;
   box-sizing:border-box; padding-top:env(safe-area-inset-top,0px); padding-bottom:env(safe-area-inset-bottom,0px);
 }
 @media (prefers-color-scheme: dark){ :root:not([data-theme="light"]){
-  --ink:#e9ede4; --ink-2:#9eabaa; --paper:#131b1a; --panel:rgba(20,29,28,.88); --line:rgba(72,92,88,.55);
-  --table:#0d1413; --brass:#d8ad42; --brass-2:#f0ca68; --brass-ink:#1a1304; --player:#5bc2c9; --danger:#e06c6c;
-  --chip:rgba(38,52,49,.85); --shadow:0 12px 36px rgba(0,0,0,.55); color-scheme:dark;
+  --ink:#ededed; --ink-2:#a3a3a3; --paper:#191919; --panel:#222222; --line:#3a3a3a; --chip:#2e2e2e;
+  --trace:var(--acc); --danger:#ff8a7a; --hatch:rgba(237,237,237,.16); color-scheme:dark;
 }}
 :root[data-theme="dark"]{
-  --ink:#e9ede4; --ink-2:#9eabaa; --paper:#131b1a; --panel:rgba(20,29,28,.88); --line:rgba(72,92,88,.55);
-  --table:#0d1413; --brass:#d8ad42; --brass-2:#f0ca68; --brass-ink:#1a1304; --player:#5bc2c9; --danger:#e06c6c;
-  --chip:rgba(38,52,49,.85); --shadow:0 12px 36px rgba(0,0,0,.55); color-scheme:dark;
+  --ink:#ededed; --ink-2:#a3a3a3; --paper:#191919; --panel:#222222; --line:#3a3a3a; --chip:#2e2e2e;
+  --trace:var(--acc); --danger:#ff8a7a; --hatch:rgba(237,237,237,.16); color-scheme:dark;
+}
+/* 地圖周圍的工具列：兩種主題都用深色 */
+header,#tools,#toolPop,#selbar,#zoom,#hud,#turnBar,#status,#toast,#music,.sheet-head,.home-hero{
+  --ink:#ededed; --ink-2:#a3a3a3; --paper:#191919; --panel:#1b1b1b; --line:#3d3d3d; --chip:#303030;
+  --trace:var(--acc); --danger:#ff8a7a; --hatch:rgba(237,237,237,.16); --hatching:repeating-linear-gradient(-45deg,var(--hatch) 0 1.5px,transparent 1.5px 6.5px);
+  color:var(--ink); color-scheme:dark;
 }
 *{box-sizing:border-box}
 html,body{height:100%;margin:0}
 html{scroll-padding-top:env(safe-area-inset-top,0px)}
-body{background:var(--table);color:var(--ink);font:15px/1.5 "Noto Sans TC",system-ui,-apple-system,"PingFang TC","Microsoft JhengHei",sans-serif;overflow:hidden;-webkit-tap-highlight-color:transparent}
+body{background:var(--table);color:var(--ink);font:15px/1.5 var(--wide);overflow:hidden;-webkit-tap-highlight-color:transparent}
+::selection{background:var(--acc);color:var(--acc-ink)}
 ::-webkit-scrollbar{width:6px;height:6px}
 ::-webkit-scrollbar-track{background:transparent}
-::-webkit-scrollbar-thumb{background:var(--line);border-radius:99px}
-::-webkit-scrollbar-thumb:hover{background:var(--brass)}
-.num{font-family:"Chakra Petch","Noto Sans TC",ui-monospace,monospace;font-variant-numeric:tabular-nums}
+::-webkit-scrollbar-thumb{background:var(--line)}
+::-webkit-scrollbar-thumb:hover{background:var(--ink-2)}
+.num,.code,.fx-big,.fx-stats b,.dice,.char-stats-bar div b{font-family:var(--wide);font-stretch:112%;font-variant-numeric:tabular-nums}
+.en{font-family:var(--wide);font-stretch:125%;font-weight:600;font-size:10px;line-height:1.3;letter-spacing:.14em;text-transform:uppercase;color:var(--ink-2)}
+[hidden]{display:none!important}
+
+/* 可以按的東西：切右下角；滑鼠移上去時強調色由左擦入 */
+.btn,.hbtn,.tool,.tab,.chip,.choice,.preset,.mu-unlock,.role.floor,#zoom button,#muFab,#toast button,#hud .fogchip,#turnBar .lb,.fx-sub button:last-child{
+  clip-path:polygon(0 0,100% 0,100% calc(100% - var(--cut)),calc(100% - var(--cut)) 100%,0 100%)}
+.btn,.hbtn,.chip,.choice,.preset,.role.floor,#zoom button,#muFab{
+  --bg:var(--chip); border:0; border-radius:0; color:var(--ink); font:inherit; cursor:pointer;
+  background:linear-gradient(var(--acc),var(--acc)) 0 0/0% 100% no-repeat,var(--bg); transition:background-size .22s var(--mech),color .12s}
+@media (hover:hover){
+  .btn:hover:not(:disabled),.hbtn:hover,.chip:hover,.choice:hover,.preset:hover,.role.floor:hover,#zoom button:hover,#muFab:hover{background-size:100% 100%,auto;color:var(--acc-ink)}
+}
+.btn:active:not(:disabled),.hbtn:active,.chip:active,.choice:active,#zoom button:active,#muFab:active{background-size:100% 100%,auto;color:var(--acc-ink)}
+:focus-visible{outline:2px solid var(--trace);outline-offset:2px}
+.btn:focus-visible,.hbtn:focus-visible,.tool:focus-visible,.tab:focus-visible,.chip:focus-visible,.choice:focus-visible,.preset:focus-visible,.role.floor:focus-visible,#zoom button:focus-visible,#muFab:focus-visible,#hud .fogchip:focus-visible{outline-color:currentColor;outline-offset:-4px}
+
 #app{position:relative;height:100%;display:flex;flex-direction:column}
-header{display:flex;align-items:center;gap:8px;padding:8px 12px;background:var(--panel);backdrop-filter:var(--glass);-webkit-backdrop-filter:var(--glass);border-bottom:1px solid var(--line);box-shadow:0 4px 20px rgba(0,0,0,.22);z-index:5;position:relative}
-header::after{content:"";position:absolute;left:0;right:0;bottom:-1px;height:1px;background:linear-gradient(90deg,transparent,var(--brass),transparent);opacity:.45;pointer-events:none}
-header h1{font-family:"Cinzel","Noto Sans TC",serif;font-size:16px;letter-spacing:.03em;margin:0;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
-.role{font-size:12px;padding:2px 9px;border-radius:99px;font-weight:700;white-space:nowrap;letter-spacing:.02em;box-shadow:inset 0 1px 0 rgba(255,255,255,.2)}
-.role.gm{background:linear-gradient(135deg,var(--brass),var(--brass-2));color:var(--brass-ink);box-shadow:0 2px 10px rgba(216,173,66,.28),inset 0 1px 0 rgba(255,255,255,.35)}
-.role.floor{background:var(--chip);color:var(--ink);border:1px solid var(--line);cursor:pointer;font:inherit;font-size:12px;transition:border-color .15s,transform .12s}
-.role.floor:hover{border-color:var(--brass)}
-.role.pl{background:linear-gradient(135deg,var(--player),#3aa8b0);color:#091718}
-.role.solo{background:var(--chip);color:var(--ink-2);border:1px solid var(--line)}
+header{display:flex;align-items:center;gap:8px;padding:8px 12px;background:var(--panel);border-bottom:1px solid var(--line);z-index:9;position:relative}
+header::after{content:"";position:absolute;left:0;bottom:-3px;width:96px;height:3px;background:var(--acc);pointer-events:none}
+.ttl{min-width:0;display:flex;flex-direction:column;justify-content:center}
+.ttl .en{white-space:nowrap;overflow:hidden}
+header h1{font-size:16px;line-height:1.25;margin:0;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.role{font-size:12px;line-height:1.5;padding:2px 9px;font-weight:700;white-space:nowrap}
+.role.gm{background:var(--acc);color:var(--acc-ink)}
+.role.pl{background:var(--ink);color:var(--paper)}
+.role.solo{box-shadow:inset 0 0 0 1px var(--line);color:var(--ink-2)}
+.role.floor{--cut:6px;font-size:12px;font-weight:700;padding:3px 13px 3px 9px}
 header .sp{flex:1}
-.hbtn{border:1px solid var(--line);background:var(--paper);color:var(--ink);border-radius:8px;padding:6px 11px;font:inherit;font-size:13px;font-weight:500;cursor:pointer;white-space:nowrap;transition:background .15s,border-color .15s,transform .1s,box-shadow .15s}
-.hbtn:hover{border-color:var(--brass);box-shadow:0 2px 8px rgba(0,0,0,.16)}
-.hbtn:active{transform:scale(.97)}
-.hbtn[aria-pressed="true"]{background:var(--brass);color:var(--brass-ink);border-color:var(--brass);font-weight:700}
+.hbtn{padding:7px 14px 7px 12px;font-size:13px;font-weight:600;white-space:nowrap}
+.hbtn[aria-pressed="true"]{--bg:var(--acc);color:var(--acc-ink);font-weight:700}
+#btnHome{--bg:var(--acc);color:var(--acc-ink);padding:0;width:36px;height:36px;display:grid;place-items:center;flex:none}
+@media (hover:hover){#btnHome:hover{--bg:var(--ink);background-size:0 100%,auto}}
 #stage{position:relative;flex:1;min-height:0;background:var(--table);touch-action:none;overflow:hidden}
 canvas{display:block;width:100%;height:100%}
-#hud{position:absolute;left:12px;top:12px;pointer-events:none;display:flex;flex-direction:column;gap:6px;align-items:flex-start;z-index:4}
-#hud .fogchip{pointer-events:auto;cursor:pointer;font:inherit;font-size:12px;padding:4px 10px;border-radius:999px;border:1px solid transparent;box-shadow:var(--shadow)}
+
+/* 地圖上的提示 */
+#hud{position:absolute;left:12px;top:14px;pointer-events:none;display:flex;flex-direction:column;gap:6px;align-items:flex-start;z-index:4}
+#hud .fogchip{--cut:7px;pointer-events:auto;cursor:pointer;font:inherit;font-size:12px;font-weight:600;padding:5px 15px 5px 10px;border:0;background:#1b1b1b;color:var(--ink);display:inline-flex;align-items:center;text-align:left}
+#hud .fogchip::before{content:"";width:12px;height:12px;margin-right:8px;flex:none;box-shadow:inset 0 0 0 1.5px var(--ink-2)}
+#hud .fogchip.on::before{box-shadow:inset 0 0 0 1.5px #9fd4ff;background:repeating-linear-gradient(-45deg,#9fd4ff 0 1.5px,#16203c 1.5px 4px)}
+#hud .fogchip.pv{background:var(--acc);color:var(--acc-ink)}
+#hud .fogchip.pv::before{box-shadow:none;background:var(--acc-ink)}
+#hud .fogchip.off{color:var(--ink-2)}
+@media (hover:hover){#hud .fogchip:hover{color:#fff;background:#303030} #hud .fogchip.pv:hover{background:#fff;color:#161616}}
 #hud .fogchip .sm{display:none}
 @media (max-width:620px){#hud .fogchip .lg{display:none} #hud .fogchip .sm{display:inline} #hud .fogchip{white-space:nowrap}}
-#hud .fogchip.on{background:#2f5d8a;color:#fff}
-#hud .fogchip.pv{background:#c0392b;color:#fff}
-#hud .fogchip.off{background:var(--chip);color:var(--ink);opacity:.85}
-#hud .fogchip.off:hover{opacity:1;border-color:var(--brass)}
-#turnBar{position:absolute;left:12px;top:12px;max-height:calc(100% - 88px);width:230px;overflow-y:auto;scrollbar-width:none;display:flex;flex-direction:column;gap:5px;align-items:flex-start;z-index:4;pointer-events:none;padding:2px}
+.tag{background:#1b1b1b;color:#ededed;padding:6px 12px;font-size:13px;font-weight:600;display:inline-flex;align-items:center;gap:8px}
+#hud .tag::before{content:"";width:8px;height:16px;background:var(--acc)}
+#status{position:absolute;left:50%;transform:translateX(-50%);top:12px;font-size:12px;z-index:7;white-space:nowrap}
+#status::before{content:"";width:8px;height:14px;background:var(--acc)}
+#turnBar{position:absolute;left:12px;top:14px;max-height:calc(100% - 88px);width:240px;overflow-y:auto;scrollbar-width:none;display:flex;flex-direction:column;gap:6px;align-items:flex-start;z-index:4;pointer-events:none;padding:2px 2px 2px 0}
 #turnBar.gm{top:50px;max-height:calc(100% - 126px)}
 #turnBar::-webkit-scrollbar{display:none}
-#turnBar .rd{font-size:12px;font-weight:700;color:#f3efe2;background:rgba(12,18,17,.72);border-radius:99px;padding:2px 10px;margin-bottom:2px}
-#turnBar .tb{pointer-events:auto;flex:none;display:flex;align-items:center;gap:8px;padding:0;border:0;background:none;font:inherit;color:#f3efe2;cursor:pointer;text-align:left}
+#turnBar .rd{font-size:12px;font-weight:700;background:#1b1b1b;padding:3px 10px;margin-bottom:2px}
+#turnBar .tb{pointer-events:auto;flex:none;display:flex;align-items:center;gap:8px;padding:0;border:0;background:none;font:inherit;color:var(--ink);cursor:pointer;text-align:left}
 #turnBar .tb:disabled{cursor:default}
-#turnBar .pic{display:flex;flex-direction:column;align-items:center;gap:3px;width:46px}
-#turnBar .av{width:34px;height:34px;border-radius:9px;overflow:hidden;display:grid;place-items:center;font-size:15px;font-weight:700;line-height:1;color:#fffdf5;border:2px solid rgba(12,18,17,.85);box-shadow:0 2px 8px rgba(0,0,0,.45);text-shadow:0 1px 2px rgba(0,0,0,.8);opacity:.82;transition:opacity .15s}
+#turnBar .pic{display:flex;flex-direction:column;align-items:stretch;width:46px;padding-right:10px}
+#turnBar .av{width:36px;height:36px;overflow:hidden;display:grid;place-items:center;font-size:15px;font-weight:700;line-height:1;color:#fff;border:2px solid #1b1b1b;text-shadow:0 1px 2px rgba(0,0,0,.8);opacity:.85;transition:opacity .12s}
 #turnBar .av img{width:100%;height:100%;object-fit:cover;display:block}
-#turnBar .hp{display:flex;width:34px;height:4px;background:#0a0f0f;border-radius:2px;overflow:hidden}
+#turnBar .hp{display:flex;width:36px;height:6px;background:#0c0c0c;border:1px solid #1b1b1b;border-top:0;overflow:hidden}
 #turnBar .hp i{display:block;height:100%}
-#turnBar .lb{font-size:13px;font-weight:600;max-width:160px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;background:rgba(12,18,17,.82);border-radius:99px;padding:3px 11px;opacity:0;transition:opacity .12s}
+#turnBar .lb{--cut:7px;font-size:13px;font-weight:600;max-width:170px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;background:#1b1b1b;padding:4px 15px 4px 10px;opacity:0;transition:opacity .12s}
 #turnBar .tb:hover .lb,#turnBar .tb:focus-visible .lb,#turnBar .now .lb{opacity:1}
 #turnBar .tb:hover .av,#turnBar .now .av{opacity:1}
-#turnBar .now .av{width:44px;height:44px;border-color:var(--brass-2);box-shadow:0 0 0 2px rgba(12,18,17,.8),0 0 14px rgba(240,202,104,.45)}
-#turnBar .now .hp{width:44px}
-#turnBar .now .lb{border:1px solid rgba(216,173,66,.5)}
+#turnBar .now .pic{width:56px}
+#turnBar .now .av{width:46px;height:46px;border:3px solid var(--acc)}
+#turnBar .now .hp{width:46px}
+#turnBar .now .lb{background:var(--acc);color:var(--acc-ink);font-weight:700}
 #turnBar .out .av{filter:grayscale(1);opacity:.4}
-.tag{background:rgba(12,18,17,.82);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);color:#f3efe2;padding:6px 12px;border-radius:99px;font-size:13px;border:1px solid rgba(216,173,66,.38);box-shadow:0 6px 20px rgba(0,0,0,.35);display:inline-flex;align-items:center;gap:7px}
-#hud .tag::before{content:"";width:7px;height:7px;border-radius:50%;background:var(--brass-2);box-shadow:0 0 8px var(--brass-2);animation:pulseDot 1.8s ease-in-out infinite}
-@keyframes pulseDot{0%,100%{opacity:1;transform:scale(1)}50%{opacity:.45;transform:scale(.78)}}
-#status{position:absolute;left:50%;transform:translateX(-50%);top:12px;font-size:12px;z-index:7;white-space:nowrap}
-#music{position:absolute;right:12px;top:12px;z-index:6;display:flex;flex-direction:column;align-items:flex-end;gap:6px;max-width:calc(100% - 24px)}
-[hidden]{display:none!important}
-#music[hidden]{display:none}
-#muFab{width:44px;height:44px;border-radius:50%;border:1px solid var(--line);background:var(--panel);backdrop-filter:var(--glass);-webkit-backdrop-filter:var(--glass);color:var(--ink);font-size:19px;line-height:1;cursor:pointer;box-shadow:var(--shadow);position:relative;transition:transform .15s,border-color .15s}
-#muFab:hover{transform:scale(1.06);border-color:var(--brass)}
-#muFab.on::after{content:"";position:absolute;right:3px;top:3px;width:10px;height:10px;border-radius:50%;background:#5bd16a;box-shadow:0 0 8px #5bd16a,0 0 0 2px var(--panel)}
-#muCard{width:284px;max-width:100%;background:var(--panel);backdrop-filter:var(--glass);-webkit-backdrop-filter:var(--glass);color:var(--ink);border:1px solid var(--line);border-radius:14px;box-shadow:var(--shadow);padding:10px 12px 12px;display:flex;flex-direction:column;gap:8px}
+
+/* 音樂 */
+#music{position:absolute;right:12px;top:14px;z-index:6;display:flex;flex-direction:column;align-items:flex-end;gap:6px;max-width:calc(100% - 24px)}
+#muFab{--bg:#1b1b1b;width:44px;height:44px;font-size:18px;line-height:1;position:relative}
+#muFab.on{--bg:var(--acc);color:var(--acc-ink)}
+#muCard{width:284px;max-width:100%;background:#1b1b1b;color:var(--ink);border-top:4px solid var(--ink);padding:10px 12px 12px;display:flex;flex-direction:column;gap:8px}
 #music.min #muCard{position:absolute;right:0;top:0;width:220px;height:124px;overflow:hidden;opacity:0;pointer-events:none;z-index:-1}
 .mu-top{display:flex;align-items:center;gap:6px;min-width:0}
 #muTitle{flex:1;min-width:0;font-weight:700;font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.mu-kind{font-size:11px;padding:1px 6px;border-radius:3px;background:var(--chip);color:var(--ink-2);white-space:nowrap}
-#muEmbed{border-radius:8px;overflow:hidden;background:#000}
+.mu-kind{font-size:11px;padding:1px 6px;box-shadow:inset 0 0 0 1px var(--line);color:var(--ink-2);white-space:nowrap}
+#muEmbed{overflow:hidden;background:#000}
 #muEmbed:empty{display:none}
 #muEmbed.vid{aspect-ratio:16/9}
 #muEmbed.sp{height:152px;background:none}
 #muEmbed iframe,#muEmbed>div{width:100%;height:100%;border:0;display:block}
-#muEmbed .ph{display:flex;align-items:center;justify-content:center;color:#cfd6cc;font-size:13px;height:100%}
+#muEmbed .ph{display:flex;align-items:center;justify-content:center;color:#cfcfcf;font-size:13px;height:100%}
 #muCtl{display:flex;flex-direction:column;gap:6px}
 #muCtl .row{margin:0;flex-wrap:nowrap}
 #muCtl .btn{padding:6px 10px;min-width:40px}
-#muCtl input[type=range]{flex:1;min-width:0;accent-color:var(--brass)}
+#muCtl input[type=range]{flex:1;min-width:0}
+input[type=range],input[type=checkbox],input[type=radio]{accent-color:var(--trace)}
 #muTime{font-size:12px;color:var(--ink-2);white-space:nowrap}
-.mu-unlock{background:var(--brass);color:var(--brass-ink);border:0;border-radius:8px;padding:9px;font:inherit;font-weight:700;cursor:pointer}
-.sheet-body input[type=range]{flex:1;accent-color:var(--brass)}
-#tools{display:flex;gap:5px;padding:7px 10px;background:var(--panel);backdrop-filter:var(--glass);-webkit-backdrop-filter:var(--glass);border-top:1px solid var(--line);box-shadow:0 -4px 20px rgba(0,0,0,.18);overflow-x:auto;scrollbar-width:none;z-index:5;position:relative}
-#tools::before{content:"";position:absolute;left:0;right:0;top:-1px;height:1px;background:linear-gradient(90deg,transparent,var(--brass),transparent);opacity:.35;pointer-events:none}
+.mu-unlock{background:var(--acc);color:var(--acc-ink);border:0;padding:9px;font:inherit;font-weight:700;cursor:pointer}
+.sheet-body input[type=range]{flex:1}
+
+/* 底部工具列 */
+#tools{display:flex;justify-content:center;gap:6px;padding:7px 10px;background:var(--panel);border-top:1px solid var(--line);overflow-x:auto;scrollbar-width:none;z-index:5;position:relative}
 #tools::-webkit-scrollbar{display:none}
-.tool{flex:0 0 auto;display:flex;flex-direction:column;align-items:center;gap:2px;min-width:56px;padding:6px 7px;border:1px solid transparent;border-radius:10px;background:none;color:var(--ink);font:inherit;font-size:11px;cursor:pointer;transition:background .15s,border-color .15s,transform .1s,color .15s}
-.tool:hover{background:var(--chip);border-color:var(--line)}
-.tool:active{transform:scale(.95)}
-.tool svg{width:21px;height:21px}
-.tool[aria-pressed="true"]{background:var(--ink);color:var(--paper);box-shadow:0 3px 10px rgba(0,0,0,.2)}
-.tool.gmonly{color:var(--brass)}
-.tool.gmonly[aria-pressed="true"]{background:linear-gradient(135deg,var(--brass),var(--brass-2));color:var(--brass-ink);border-color:var(--brass);box-shadow:0 3px 12px rgba(216,173,66,.3)}
+.tool{flex:0 0 auto;display:flex;flex-direction:column;align-items:center;gap:2px;min-width:56px;padding:6px 8px;border:0;background:linear-gradient(var(--acc),var(--acc)) 0 0/0% 100% no-repeat;color:var(--ink);font:inherit;font-size:11px;font-weight:600;cursor:pointer;transition:background-size .22s var(--mech),color .12s}
+.tool .en{display:none}
+@media (hover:hover){.tool:hover{background:var(--chip)}}
+.tool svg{width:21px;height:21px;flex:none}
+.tool[aria-pressed="true"]{background-image:linear-gradient(var(--acc),var(--acc));background-size:100% 100%;color:var(--acc-ink);font-weight:700}
+.tool[aria-pressed="true"] .en{color:inherit}
+.tool.gmonly:not([aria-pressed="true"]) svg{color:var(--acc)}
 .tool .sub{font-size:10px;opacity:.8}
 .divider{width:1px;background:var(--line);margin:4px 3px;flex:0 0 1px}
-#sheet{position:absolute;left:0;right:0;bottom:0;max-height:54%;background:var(--panel);backdrop-filter:var(--glass);-webkit-backdrop-filter:var(--glass);border-top:1px solid var(--line);box-shadow:var(--shadow);z-index:8;display:none;flex-direction:column;border-radius:16px 16px 0 0}
-#sheet.open{display:flex;animation:sheetIn .18s ease-out}
-@keyframes sheetIn{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
-@media (min-width:820px){#sheet{left:auto;top:0;bottom:0;width:352px;max-height:none;border-radius:0;border-top:0;border-left:1px solid var(--line)} @keyframes sheetIn{from{opacity:0;transform:translateX(12px)}to{opacity:1;transform:none}}}
-.sheet-head{display:flex;gap:4px;padding:8px 10px;border-bottom:1px solid var(--line);align-items:center}
-.sheet-tabs{flex:1;min-width:0;display:flex;gap:4px;overflow-x:auto;scrollbar-width:none}
+@media (min-width:1200px){
+  #tools .tool{flex-direction:row;gap:9px;padding:7px 18px 7px 11px;text-align:left;font-size:13px;line-height:1.3;min-width:98px}
+  #tools .tool .en{display:block;font-size:9px}
+}
+@media (max-width:520px){#tools{justify-content:space-around;gap:2px;padding:6px 4px} .tool{min-width:42px;padding:5px 3px;font-size:11px}}
+#toolPop{position:absolute;left:50%;transform:translateX(-50%);bottom:calc(68px + env(safe-area-inset-bottom,0px));background:var(--panel);border-top:4px solid var(--acc);padding:8px;display:none;gap:4px;flex-wrap:wrap;justify-content:center;width:max-content;max-width:calc(100% - 20px);z-index:12}
+#toolPop.open{display:flex;animation:popIn .14s var(--snap)}
+@keyframes popIn{from{opacity:0}to{opacity:1}}
+#toolPop .tool{min-width:58px}
+
+/* 面板 */
+#sheet{position:absolute;left:0;right:0;bottom:0;height:54%;background:var(--paper);z-index:10;display:none;flex-direction:column}
+#sheet.open{display:flex;animation:sheetIn .2s var(--snap)}
+@keyframes sheetIn{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
+@media (min-width:820px){#sheet{left:auto;top:0;bottom:0;width:360px;height:auto;border-left:1px solid var(--line)} @keyframes sheetIn{from{opacity:0;transform:translateX(14px)}to{opacity:1;transform:none}}}
+@media (max-width:819.98px){#sheet.full{height:88%}}
+/* 面板打開時，頁首、工具列、縮放鈕讓開，不被蓋住 */
+@media (min-width:820px){ #app:has(#sheet.open) header,#app:has(#sheet.open) #tools{padding-right:370px} #app:has(#sheet.open) #zoom,#app:has(#sheet.open) #music{right:372px} }
+.sheet-head{display:flex;gap:2px;padding:8px 4px 8px 10px;align-items:center;background:#1b1b1b}
+.sheet-tabs{flex:1;min-width:0;display:flex;gap:0;overflow-x:auto;scrollbar-width:none}
 .sheet-tabs::-webkit-scrollbar{display:none}
-.tab{border:1px solid transparent;background:none;font:inherit;font-size:13px;padding:6px 10px;border-radius:8px;color:var(--ink-2);cursor:pointer;white-space:nowrap;transition:background .15s,color .15s}
+.tab{--cut:6px;border:0;background:none;font:inherit;font-size:13px;font-weight:600;padding:7px 8px 7px 5px;color:var(--ink-2);cursor:pointer;white-space:nowrap}
 .tab:hover{color:var(--ink);background:var(--chip)}
-.tab[aria-selected="true"]{background:var(--chip);border-color:var(--line);color:var(--ink);font-weight:700}
-.close{flex:0 0 auto;border:0;background:none;color:var(--ink-2);font-size:22px;line-height:1;cursor:pointer;padding:2px 8px;border-radius:6px}
-.close:hover{background:var(--chip);color:var(--ink)}
-.sheet-body{overflow:auto;padding:14px 15px 20px}
-.sheet-body h3{font-size:13px;letter-spacing:.04em;text-transform:uppercase;margin:16px 0 8px;color:var(--brass);font-weight:700;display:flex;align-items:center;gap:6px}
-.sheet-body h3:first-child{margin-top:0}
-.row{display:flex;gap:8px;align-items:center;margin:6px 0;flex-wrap:wrap}
+.tab[aria-selected="true"]{background:var(--acc);color:var(--acc-ink);font-weight:700}
+.close,.sheet-exp{flex:0 0 auto;border:0;background:none;color:var(--ink-2);line-height:1;cursor:pointer}
+.close{font-size:22px;padding:4px 7px}
+.sheet-exp{font-size:17px;padding:6px 7px}
+.close:hover,.sheet-exp:hover{background:var(--chip);color:var(--ink)}
+@media (min-width:820px){.sheet-exp{display:none}}
+.sheet-body{flex:1;min-height:0;overflow:auto;padding:16px 15px 24px}
+.sheet-body h3,.gate-card h3{font-size:15px;line-height:1.35;margin:22px 0 9px;padding-top:12px;border-top:1px solid var(--line);color:var(--ink);font-weight:700;display:flex;align-items:baseline;gap:6px}
+.sheet-body h3::before,.gate-card h3::before{content:"//";font-stretch:125%;font-weight:600;color:var(--ink-2)}
+h3[data-en]::after{content:attr(data-en);margin-left:auto;font-stretch:125%;font-weight:600;font-size:10px;letter-spacing:.14em;color:var(--ink-2);white-space:nowrap}
+.sheet-body h3:first-child{margin-top:0;padding-top:0;border-top:0}
+.row{display:flex;gap:7px;align-items:center;margin:7px 0;flex-wrap:wrap}
 .row label{font-size:13px;color:var(--ink-2);min-width:64px}
-input[type=text],input[type=number],input[type=password],input[type=url],select{font:inherit;font-size:15px;padding:7px 10px;border:1px solid var(--line);border-radius:8px;background:var(--paper);color:var(--ink);min-width:0;transition:border-color .15s,box-shadow .15s}
-input[type=text]:focus,input[type=number]:focus,input[type=password]:focus,input[type=url]:focus,select:focus{outline:none;border-color:var(--brass);box-shadow:0 0 0 3px rgba(216,173,66,.18)}
+input[type=text],input[type=number],input[type=password],input[type=url],select,textarea{font:inherit;font-size:15px;padding:7px 10px;border:1px solid var(--line);border-radius:0;background:var(--panel);color:var(--ink);min-width:0;transition:border-color .12s,box-shadow .12s}
+input[type=number]{font-variant-numeric:tabular-nums}
+input[type=text]:focus,input[type=number]:focus,input[type=password]:focus,input[type=url]:focus,select:focus,textarea:focus{outline:none;border-color:var(--trace);box-shadow:inset 0 -2px 0 var(--trace)}
 input[type=number]{width:84px}
 .row input[type=text]{flex:1}
-input[type=color]{width:40px;height:34px;padding:0;border:1px solid var(--line);border-radius:8px;background:none}
-.btn{font:inherit;font-size:14px;padding:7px 13px;border-radius:8px;border:1px solid var(--line);background:var(--paper);color:var(--ink);cursor:pointer;transition:border-color .15s,background .15s,transform .1s,box-shadow .15s}
-.btn:hover:not(:disabled){border-color:var(--brass);box-shadow:0 2px 8px rgba(0,0,0,.15)}
-.btn:active:not(:disabled){transform:scale(.97)}
-.btn.primary{background:var(--ink);color:var(--paper);border-color:var(--ink);font-weight:600}
-.btn.gm{background:linear-gradient(135deg,var(--brass),var(--brass-2));color:var(--brass-ink);border-color:var(--brass);font-weight:700;box-shadow:0 3px 12px rgba(216,173,66,.26)}
-.btn.dc{background:#5865F2;border-color:#5865F2;color:#fff;font-weight:600}
-.dc-bar{display:flex;align-items:center;gap:8px;padding:8px 10px;border:1px solid rgba(88,101,242,.45);background:rgba(88,101,242,.12);border-radius:10px;margin:8px 0}
-.dc-bar img{width:28px;height:28px;border-radius:50%;object-fit:cover;flex:0 0 28px}
-.btn.warn{color:var(--danger);border-color:var(--danger)}
-.btn:disabled{opacity:.45;cursor:default}
-.switch{display:flex;align-items:center;gap:8px;font-size:14px;cursor:pointer;margin:6px 0}
-.switch input{width:18px;height:18px;accent-color:var(--brass)}
-.list{display:flex;flex-direction:column;gap:7px}
-.item{display:flex;align-items:center;gap:8px;padding:8px 10px;border:1px solid var(--line);border-radius:10px;background:var(--paper);transition:border-color .15s}
-.item:hover{border-color:rgba(216,173,66,.45)}
-.item .dot{width:16px;height:16px;border-radius:50%;flex:0 0 16px;border:1px solid rgba(255,255,255,.35);box-shadow:0 1px 4px rgba(0,0,0,.3)}
-.item .nm{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:500}
-.item .meta{font-size:12px;color:var(--ink-2)}
+input[type=color]{width:40px;height:34px;padding:0;border:1px solid var(--line);border-radius:0;background:none}
+.btn{font-size:14px;font-weight:600;padding:7px 16px 7px 13px}
+.btn.primary{--bg:var(--ink);color:var(--paper);font-weight:700}
+.btn.gm{--bg:var(--acc);color:var(--acc-ink);font-weight:700}
+@media (hover:hover){.btn.gm:hover:not(:disabled){--bg:var(--ink);background-size:0 100%,auto;color:var(--paper)}}
+.btn.dc{--bg:#5865F2;color:#fff;font-weight:700}
+@media (hover:hover){.btn.dc:hover{color:var(--acc-ink)}}
+.btn.warn{color:var(--danger)}
+.btn.warn:hover:not(:disabled),.btn.warn:active:not(:disabled){--bg:var(--danger);background-size:0 100%,auto;color:var(--paper)}
+.btn:disabled{opacity:.42;cursor:default}
+.btn.sm{--cut:6px;padding:3px 12px 3px 9px;font-size:13px}
+.dc-bar{display:flex;align-items:center;gap:8px;padding:9px 0;border-bottom:1px solid var(--line);margin:0 0 4px}
+.dc-bar+h3{border-top:0!important;margin-top:8px!important}
+.dc-bar img{width:28px;height:28px;object-fit:cover;flex:0 0 28px}
+.switch{display:flex;align-items:center;gap:8px;font-size:14px;cursor:pointer;margin:7px 0}
+.switch input{width:18px;height:18px}
+.list{display:flex;flex-direction:column;border-top:1px solid var(--line)}
+.item{display:flex;align-items:center;gap:8px;padding:9px 2px;border-bottom:1px solid var(--line)}
+@media (hover:hover){.item:hover{background:linear-gradient(var(--trace),var(--trace)) 0 0/3px 100% no-repeat}}
+.item.cur{background:var(--chip);box-shadow:inset 6px 0 0 var(--acc);padding-left:14px;padding-right:8px}
+.item.cur .btn:not(.gm):not(.primary){--bg:var(--panel)}
+.item .dot{width:14px;height:14px;flex:0 0 14px;box-shadow:inset 0 0 0 1px rgba(0,0,0,.25)}
+.item .nm{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600}
+.item .meta,.meta{font-size:12px;color:var(--ink-2)}
 .hint{font-size:13px;color:var(--ink-2);margin:4px 0}
-.empty{font-size:14px;color:var(--ink-2);padding:10px 0}
-#toast{position:absolute;left:50%;top:calc(64px + env(safe-area-inset-top,0px));transform:translateX(-50%);background:rgba(14,20,19,.92);backdrop-filter:blur(10px);color:#f3efe2;border:1px solid rgba(216,173,66,.4);padding:9px 16px;border-radius:99px;font-size:14px;z-index:40;display:none;max-width:90%;box-shadow:0 8px 24px rgba(0,0,0,.4)}
-#toast button{margin-left:10px;background:none;border:1px solid var(--brass-2);color:var(--brass-2);border-radius:99px;padding:3px 10px;font:inherit;cursor:pointer}
-.overlay{position:absolute;inset:0;z-index:30;display:none;align-items:center;justify-content:center;padding:18px;background:rgba(6,10,10,.72);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px)}
+.empty{font-size:14px;color:var(--ink-2);padding:12px 12px 12px 26px;margin:6px 0;background:var(--hatching) 0 0/14px 100% no-repeat}
+#toast{position:absolute;left:50%;top:calc(66px + env(safe-area-inset-top,0px));transform:translateX(-50%);background:#1b1b1b;color:#ededed;border-left:8px solid var(--acc);padding:10px 16px 10px 14px;font-size:14px;font-weight:500;z-index:40;display:none;max-width:90%}
+#toast button{--cut:6px;margin-left:12px;background:var(--acc);border:0;color:var(--acc-ink);padding:4px 14px 4px 10px;font:inherit;font-weight:700;cursor:pointer}
+
+/* 視窗與首頁 */
+.overlay{position:absolute;inset:0;z-index:30;display:none;align-items:center;justify-content:center;padding:18px;background:rgba(12,12,12,.76)}
 .overlay.open{display:flex}
-#home{background:radial-gradient(ellipse at center,rgba(12,18,17,.45) 0%,rgba(7,11,10,.88) 100%),url("assets/table-surface.jpg") center/cover no-repeat,#0d1413}
+#home{background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='56' height='56'%3E%3Cpath d='M28 23v10M23 28h10' stroke='%23fff' stroke-opacity='.17' stroke-width='1.5'/%3E%3C/svg%3E") center/56px 56px,#141414}
 #modal{z-index:35}
+.gate-card{background:var(--paper);color:var(--ink);padding:22px;max-width:460px;width:100%;max-height:100%;overflow:auto;position:relative}
+.gate-card::before{content:"";display:block;height:9px;margin:-22px -22px 18px;background:linear-gradient(var(--acc),var(--acc)) 0 0/72px 100% no-repeat,var(--hatching),var(--paper)}
+#home .gate-card::before{display:none}
+.gate-card h2{margin:0 0 8px;font-size:21px;line-height:1.3;font-weight:700}
+.gate-card h2::before{content:"//";font-stretch:125%;font-weight:600;color:var(--ink-2);margin-right:7px}
 .crop-card{max-width:560px}
-.char-card{max-width:600px}
-.char-head{display:flex;align-items:center;gap:12px;padding-bottom:12px;border-bottom:1px solid var(--line);margin-bottom:12px}
-.char-stats-bar{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px;background:var(--paper);border:1px solid var(--line);border-radius:10px;padding:8px 10px;margin-bottom:12px;text-align:center}
-.char-stats-bar div span{display:block;font-size:11px;color:var(--ink-2)}
-.char-stats-bar div b{font-family:"Chakra Petch",ui-monospace,monospace;font-size:16px;color:var(--brass-2,var(--brass))}
+.char-card{max-width:620px}
 .pat-card{max-width:480px}
-.preset-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(108px,1fr));gap:9px;margin:8px 0}
-.preset{display:flex;flex-direction:column;align-items:center;gap:4px;padding:7px;border:1px solid var(--line);border-radius:10px;background:var(--paper);color:var(--ink);font:inherit;cursor:pointer;text-align:center;transition:border-color .15s,transform .12s,box-shadow .15s}
-.preset:hover{border-color:var(--brass);transform:translateY(-2px);box-shadow:0 6px 16px rgba(0,0,0,.22)}
-.preset img,.preset-blank{width:100%;height:76px;object-fit:cover;border-radius:6px;display:block}
-.preset-blank{height:76px;background:repeating-linear-gradient(0deg,#2b3a37 0 7px,#3b4c48 7px 8px),#2b3a37;background-blend-mode:normal}
-.preset b{font-size:13px}.preset span{font-size:11px;color:var(--ink-2);line-height:1.3}
-.fx-row{gap:6px}
-.btn.fx{display:inline-flex;align-items:center;gap:5px;padding:5px 9px;font-size:13px;position:relative}
-.btn.fx.on{border-color:var(--ink);box-shadow:inset 0 0 0 1px var(--ink);font-weight:700}
-.fxdot{width:14px;height:14px;border-radius:3px;display:inline-block;flex:0 0 auto}
-.pat-grid{display:grid;gap:1px;background:#3a4644;border:1px solid #3a4644;border-radius:6px;overflow:hidden;touch-action:none;user-select:none;margin:8px auto;width:100%;max-width:min(100%,58vh)}
-.pat-grid div{aspect-ratio:1;background:#25302e;display:flex;align-items:center;justify-content:center;font-size:12px;color:#fff;cursor:pointer}
-.pat-grid div.on{background:var(--fx,#d9483b)}
-.pat-grid div.me{background:#3f8f96;cursor:default}
-.pat-grid div.ax{background:#2c3836}
-.pat-grid div.ax.on{background:var(--fx,#d9483b)}
-.pat-mini{display:inline-grid;gap:0;flex:0 0 auto;border:1px solid var(--line);background:#25302e}
-.pat-mini i{display:block;width:4px;height:4px}
-.pat-mini i.on{background:var(--fx,#d9483b)}.pat-mini i.me{background:#3f8f96}
-.crop-wrap{display:flex;justify-content:center;background:#111;border-radius:8px;padding:6px;margin:8px 0;touch-action:none}
-#cropCv{display:block;touch-action:none;cursor:move}
-.tokthumb{width:40px;height:40px;border-radius:50%;object-fit:cover;border:2px solid var(--line);flex:0 0 auto}
-.gate-card{background:var(--panel);backdrop-filter:var(--glass);-webkit-backdrop-filter:var(--glass);color:var(--ink);border:1px solid rgba(216,173,66,.35);border-radius:18px;padding:22px;max-width:430px;width:100%;box-shadow:0 24px 60px rgba(0,0,0,.65),inset 0 1px 0 rgba(255,255,255,.12);max-height:100%;overflow:auto;position:relative}
-.home-hero{margin:-22px -22px 16px -22px;height:142px;position:relative;overflow:hidden;border-bottom:1px solid rgba(216,173,66,.32)}
-.home-hero img{width:100%;height:100%;object-fit:cover;display:block;filter:brightness(.92) contrast(1.06)}
-.home-hero::after{content:"";position:absolute;inset:0;background:linear-gradient(180deg,rgba(13,20,19,.12) 0%,rgba(13,20,19,.55) 68%,var(--panel) 100%)}
-.home-hero-title{position:absolute;left:22px;right:22px;bottom:10px;z-index:2;display:flex;align-items:baseline;justify-content:space-between;gap:8px}
-.home-hero-title h2{margin:0;font-family:"Cinzel","Noto Sans TC",serif;font-size:22px;letter-spacing:.04em;color:#f5eedc;text-shadow:0 2px 10px rgba(0,0,0,.85)}
-.home-hero-title .ver{font-family:"Chakra Petch",monospace;font-size:11px;letter-spacing:.12em;text-transform:uppercase;color:var(--brass-2);background:rgba(12,18,17,.75);border:1px solid rgba(216,173,66,.4);padding:2px 8px;border-radius:99px}
-.gate-card h2{margin:0 0 6px;font-family:"Cinzel","Noto Sans TC",serif;font-size:20px}
-.gate-card h3{font-size:13px;letter-spacing:.04em;color:var(--brass);margin:18px 0 6px;font-weight:700}
+.home-hero{margin:-22px -22px 4px;height:164px;position:relative;overflow:hidden;background:#1b1b1b}
+.home-hero svg{position:absolute;inset:0;width:100%;height:100%}
+.home-hero-title{position:absolute;left:22px;right:22px;bottom:16px}
+.home-hero-title h2{margin:3px 0 0;font-size:34px;line-height:1.1;font-weight:900;letter-spacing:.02em;color:#fff}
+.home-hero-title h2::before{content:none}
+.home-hero-title .en{color:#d6d6d6;font-size:11px}
+.home-hero-title .ver{position:absolute;right:0;bottom:3px;font-size:12px;font-weight:700;background:var(--acc);color:var(--acc-ink);padding:2px 8px}
+.char-head{display:flex;align-items:center;gap:12px;padding-bottom:12px;border-bottom:1px solid var(--line);margin-bottom:12px}
+.char-stats-bar{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));border-top:4px solid var(--ink);border-bottom:1px solid var(--line);background:var(--panel);margin-bottom:12px}
+.char-stats-bar div{padding:7px 8px 8px;border-left:1px solid var(--line);min-width:0}
+.char-stats-bar div:first-child{border-left:0}
+.char-stats-bar div span{display:block;font-size:11px;color:var(--ink-2)}
+.char-stats-bar div b{font-size:19px;font-weight:800;line-height:1.2;color:var(--ink)}
+.preset-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(108px,1fr));gap:8px;margin:8px 0}
+.preset{--bg:var(--panel);--cut:12px;display:flex;flex-direction:column;align-items:flex-start;gap:2px;padding:0 0 8px;text-align:left}
+.preset img,.preset-blank{width:100%;height:76px;object-fit:cover;display:block;margin-bottom:5px}
+.preset-blank{background:repeating-linear-gradient(0deg,#2e2e2e 0 7px,#444 7px 8px),#2e2e2e}
+.preset b{font-size:13px;padding:0 9px}.preset span{font-size:11px;color:var(--ink-2);line-height:1.3;padding:0 14px 0 9px}
+.preset:hover span,.choice:hover span{color:inherit}
 .fld{display:block;margin:10px 0}
 .fld span{display:block;font-size:13px;color:var(--ink-2);margin-bottom:4px}
 .fld input,.fld select{width:100%}
-.choice{display:block;width:100%;text-align:left;padding:14px 16px;margin:10px 0 0;border:1.5px solid var(--line);border-radius:12px;background:var(--paper);color:var(--ink);font:inherit;cursor:pointer;transition:border-color .15s,transform .12s,box-shadow .15s}
-.choice:hover{transform:translateY(-1px);box-shadow:0 6px 18px rgba(0,0,0,.2)}
+.choice{--cut:14px;--bg:var(--panel);display:block;width:100%;text-align:left;padding:14px 46px 14px 16px;margin:8px 0 0;position:relative}
+.choice::after{content:"";position:absolute;right:22px;top:50%;width:9px;height:9px;border:solid currentColor;border-width:2px 2px 0 0;transform:translateY(-50%) rotate(45deg)}
 .choice b{display:block;font-size:17px;margin-bottom:2px}
 .choice span{font-size:13px;color:var(--ink-2)}
-.choice.pl{border-color:var(--player)}
-.choice.gm{border-color:var(--brass)}
+.choice.gm{--bg:var(--acc);color:var(--acc-ink)}.choice.gm span{color:inherit}
+@media (hover:hover){.choice.gm:hover{--bg:var(--ink);background-size:0 100%,auto;color:var(--paper)}}
 .err{color:var(--danger);font-size:13px;margin:6px 0 0}
-.code{font-family:"Chakra Petch",ui-monospace,monospace;letter-spacing:.12em;font-weight:600}
-#selbar{position:absolute;left:12px;bottom:12px;display:none;gap:6px;align-items:center;background:var(--panel);backdrop-filter:var(--glass);-webkit-backdrop-filter:var(--glass);border:1px solid rgba(216,173,66,.35);border-radius:14px;padding:6px 7px 6px 14px;box-shadow:var(--shadow);z-index:6;max-width:calc(100% - 78px)}
+.err:empty{display:none}
+.code{letter-spacing:.08em;font-weight:600}
+.item .code{color:var(--ink)}
+
+/* 選取列、縮放、更多選單 */
+#selbar{position:absolute;left:12px;bottom:12px;display:none;gap:6px;align-items:center;background:var(--panel);border-left:6px solid var(--acc);padding:7px 8px 7px 12px;z-index:6;max-width:calc(100% - 78px)}
 #selbar.open{display:flex}
 #selbar .nm{font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
 #selbar .hint{margin:0;white-space:nowrap}
-#selbar .btn{padding:7px 12px}
-#zoom{position:absolute;right:12px;bottom:12px;display:flex;flex-direction:column;gap:6px;z-index:5}
-#zoom button{width:44px;height:44px;border-radius:12px;border:1px solid var(--line);background:var(--panel);backdrop-filter:var(--glass);-webkit-backdrop-filter:var(--glass);color:var(--ink);font-size:21px;line-height:1;cursor:pointer;box-shadow:var(--shadow);transition:border-color .15s,transform .1s}
-#zoom button:hover{border-color:var(--brass)}
-#zoom button:active{transform:scale(.94)}
-:focus-visible{outline:2px solid var(--brass);outline-offset:2px}
-@media (prefers-reduced-motion: reduce){*{transition:none!important;animation:none!important}}
-.fx-sub{display:flex;gap:4px;margin:-2px 0 10px}
-.fx-sub button{flex:1;font:inherit;font-size:13px;padding:6px 4px;border:1px solid var(--line);background:var(--paper);color:var(--ink-2);border-radius:8px;cursor:pointer;transition:background .15s,color .15s}
-.fx-sub button[aria-pressed="true"]{background:var(--ink);color:var(--paper);border-color:var(--ink);font-weight:700}
-.fx-card{border:1px solid var(--line);border-radius:10px;padding:9px 11px;background:var(--paper);margin:6px 0;box-shadow:0 2px 8px rgba(0,0,0,.08)}
-.fx-card.hit{border-color:var(--player);box-shadow:inset 3px 0 0 var(--player)}
-.fx-card.miss{box-shadow:inset 3px 0 0 var(--ink-2)}
-.fx-res{border-top:1px dashed var(--line);margin-top:8px;padding-top:6px}
-.fx-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px 8px}
+#selbar .btn{padding:7px 14px 7px 11px}
+#selbar.paint{flex-wrap:wrap}
+#selbar.paint .btn[aria-pressed="true"]{--bg:var(--acc);color:var(--acc-ink);font-weight:700}
+@media (max-width:620px){#selbar.paint{max-width:calc(100% - 80px)} #selbar.paint .nm{display:none} #selbar .hint{display:none} #selbar{padding:5px 6px 5px 8px;gap:4px} #selbar .btn{padding:6px 12px 6px 9px;font-size:13px}}
+#zoom{position:absolute;right:12px;bottom:12px;display:flex;flex-direction:column;gap:5px;z-index:5}
+#zoom button{--bg:#1b1b1b;width:44px;height:44px;font-size:21px;line-height:1}
+#zoom button[data-act="center"]{font-size:16px}
+#moreWrap{position:relative}
+#moreMenu{position:absolute;right:0;top:calc(100% + 9px);min-width:200px;background:var(--panel);border-top:4px solid var(--acc);display:none;flex-direction:column;z-index:30}
+#moreMenu.open{display:flex;animation:popIn .14s var(--snap)}
+#moreMenu .hbtn{--bg:var(--panel);clip-path:none;width:100%;text-align:left;padding:11px 14px;border-bottom:1px solid var(--line);display:flex;align-items:center;justify-content:space-between;gap:8px}
+#moreMenu .hbtn[aria-pressed="true"]{--bg:var(--panel);color:var(--ink);font-weight:600}
+#moreMenu .hbtn[aria-pressed="true"]::after{content:"";width:9px;height:9px;background:var(--acc)}
+@media (hover:hover){#moreMenu .hbtn:hover{color:var(--acc-ink)} #moreMenu .hbtn[aria-pressed="true"]:hover::after{background:var(--acc-ink)}}
+
+/* 自訂範圍、裁切 */
+.fx-row{gap:6px}
+.btn.fx{display:inline-flex;align-items:center;gap:6px;padding:5px 13px 5px 9px;font-size:13px;position:relative}
+.btn.fx.on{--bg:var(--ink);color:var(--paper);font-weight:700}
+.fxdot{width:14px;height:14px;display:inline-block;flex:0 0 auto}
+.pat-grid{display:grid;gap:1px;background:#3d3d3d;border:1px solid #3d3d3d;overflow:hidden;touch-action:none;user-select:none;margin:8px auto;width:100%;max-width:min(100%,58vh)}
+.pat-grid div{aspect-ratio:1;background:#222;display:flex;align-items:center;justify-content:center;font-size:12px;color:#fff;cursor:pointer}
+.pat-grid div.me{background:#ededed;color:#161616;cursor:default}
+.pat-grid div.ax{background:#2c2c2c}
+.pat-grid div.on,.pat-grid div.ax.on{background:var(--fx,#d9483b)}
+.pat-mini{display:inline-grid;gap:0;flex:0 0 auto;border:1px solid var(--line);background:#222}
+.pat-mini i{display:block;width:4px;height:4px}
+.pat-mini i.on{background:var(--fx,#d9483b)}.pat-mini i.me{background:#ededed}
+.crop-wrap{display:flex;justify-content:center;background:#111;padding:6px;margin:8px 0;touch-action:none}
+#cropCv{display:block;touch-action:none;cursor:move}
+.tokthumb{width:40px;height:40px;object-fit:cover;box-shadow:0 0 0 1px var(--line);flex:0 0 auto}
+
+/* 戰鬥與角色卡 */
+.fx-sub{display:flex;margin:0 0 14px;background:var(--chip)}
+.fx-sub button{--cut:8px;flex:1;font:inherit;font-size:13px;font-weight:600;padding:8px 4px;border:0;background:none;color:var(--ink-2);cursor:pointer}
+.fx-sub button:hover{color:var(--ink)}
+.fx-sub button[aria-pressed="true"]{background:var(--ink);color:var(--paper);font-weight:700}
+.fx-card{padding:10px 12px;background:var(--panel);margin:7px 0;border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
+.fx-card.hit{box-shadow:inset 6px 0 0 var(--acc);padding-left:16px}
+.fx-card.miss{box-shadow:inset 6px 0 0 var(--ink-2);padding-left:16px}
+.fx-res{border-top:1px solid var(--line);margin-top:8px;padding-top:7px}
+.fx-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px 8px}
 .fx-grid label{display:flex;flex-direction:column;gap:2px;font-size:12px;color:var(--ink-2);min-width:0}
 .fx-grid label.wide{grid-column:1/-1}
 .fx-grid input,.fx-grid select{width:100%;font-size:15px;padding:5px 6px}
 .fx-tight{gap:6px;margin:4px 0}
-.fx-big{font-family:"Chakra Petch",ui-monospace,monospace;font-size:24px;font-weight:700;line-height:1}
-.fx-stats{display:grid;grid-template-columns:repeat(2,1fr);gap:2px 10px;font-size:13px;color:var(--ink-2)}
-.fx-stats b{color:var(--ink);font-family:"Chakra Petch",ui-monospace,monospace}
-.fx-log .item{display:block;font-size:13px;line-height:1.5}
-.btn.sm{padding:3px 9px;font-size:13px}
-.chip{font:inherit;font-size:13px;padding:4px 10px;border-radius:14px;border:1px solid var(--line);background:var(--panel);color:var(--ink-2);cursor:pointer}
-.chip[aria-pressed="true"]{background:var(--player);border-color:var(--player);color:#fff;font-weight:700}
-.tag-st{display:inline-block;padding:2px 8px;border-radius:10px;font-size:12px;color:#fff;white-space:nowrap}
-.hpbar{display:flex;flex-wrap:wrap;gap:2px;margin:6px 0 2px}
-.hpbar i{width:13px;height:17px;border:1px solid var(--line);border-radius:2px;background:#4fbf6a33;font-style:normal;font-size:10px;line-height:15px;text-align:center;font-weight:700}
-.hpbar i.b{background:#e6c35a;color:#3a2c00;border-color:#c9a53c}
-.hpbar i.l{background:#d9703a;color:#fff;border-color:#b85a2a}
-.hpbar i.a{background:#8e1f1f;color:#fff;border-color:#6b1414}
-.dice{font-family:"Chakra Petch",ui-monospace,monospace;font-size:14px;letter-spacing:.03em;word-break:break-word;margin:4px 0}
-.dice b{color:var(--player)}.dice s{color:var(--danger)}
+.fx-big{font-size:27px;font-weight:800;line-height:1}
+.fx-stats{display:grid;grid-template-columns:repeat(2,1fr);gap:0 14px;font-size:13px;color:var(--ink-2)}
+.fx-stats b{color:var(--ink);font-weight:700}
+.fx-log .item{display:block;font-size:13px;line-height:1.55}
+.chip{--cut:6px;font-size:13px;font-weight:600;padding:4px 13px 4px 9px;color:var(--ink)}
+.chip[aria-pressed="true"]{--bg:var(--acc);color:var(--acc-ink);font-weight:700}
+.tag-st{display:inline-block;padding:2px 8px;font-size:12px;font-weight:600;color:#fff;white-space:nowrap}
+.hpbar{display:flex;flex-wrap:wrap;gap:2px;margin:7px 0 3px}
+.hpbar i{width:13px;height:18px;background:#4fbf6a55;box-shadow:inset 0 -3px 0 #4fbf6a;font-style:normal;font-size:10px;line-height:17px;text-align:center;font-weight:700}
+.hpbar i.b{background:#e6c35a;box-shadow:none;color:#3a2c00}
+.hpbar i.l{background:#d9703a;box-shadow:none;color:#fff}
+.hpbar i.a{background:#8e1f1f;box-shadow:none;color:#fff}
+.dice{font-size:14px;letter-spacing:.03em;word-break:break-word;margin:4px 0}
+.dice b{background:var(--dice-bg);color:var(--dice-ink);padding:0 3px}.dice s{color:var(--danger)}
 .fx-eff{display:flex;gap:4px;align-items:center;flex-wrap:wrap}
 .fx-eff select{max-width:150px}
-.fx-h4{margin:10px 0 4px;font-size:13px;color:var(--muted,#888)}
+.fx-h4{margin:12px 0 5px;font-size:13px;color:var(--ink-2)}
 .fx-sum div{padding:2px 0}
-/* 頂部更多選單、底部工具彈出列、手機版面板展開 */
-#moreWrap{position:relative}
-#moreMenu{position:absolute;right:0;top:calc(100% + 8px);min-width:176px;background:var(--panel);backdrop-filter:var(--glass);-webkit-backdrop-filter:var(--glass);border:1px solid rgba(216,173,66,.35);border-radius:12px;box-shadow:var(--shadow);padding:6px;display:none;flex-direction:column;gap:4px;z-index:30}
-#moreMenu.open{display:flex;animation:sheetIn .14s ease-out}
-#moreMenu .hbtn{width:100%;text-align:left;border:0;background:transparent;padding:9px 11px;border-radius:8px;display:flex;align-items:center;justify-content:space-between;gap:8px}
-#moreMenu .hbtn[hidden]{display:none}
-#moreMenu .hbtn:hover{background:var(--chip);box-shadow:none}
-#moreMenu .hbtn[aria-pressed="true"]{background:var(--brass);color:var(--brass-ink)}
-#tools{justify-content:center;gap:6px;padding:7px 10px}
-@media (max-width:520px){#tools{justify-content:space-around;gap:2px;padding:6px 4px} .tool{min-width:42px;padding:5px 2px;font-size:11px}}
-#toolPop{position:absolute;left:50%;transform:translateX(-50%);bottom:calc(68px + env(safe-area-inset-bottom,0px));background:var(--panel);backdrop-filter:var(--glass);-webkit-backdrop-filter:var(--glass);border:1px solid rgba(216,173,66,.4);border-radius:14px;box-shadow:var(--shadow);padding:8px;display:none;gap:4px;flex-wrap:wrap;justify-content:center;width:max-content;max-width:calc(100% - 20px);z-index:12}
-#toolPop.open{display:flex;animation:popIn .14s ease-out}
-@keyframes popIn{from{opacity:0}to{opacity:1}}
-#toolPop .tool{min-width:58px}
-#sheet.full{max-height:88%}
-.sheet-exp{border:0;background:none;color:var(--ink-2);font-size:17px;line-height:1;cursor:pointer;padding:4px 7px;border-radius:6px}
-.sheet-exp:hover{background:var(--chip);color:var(--ink)}
-@media (min-width:820px){.sheet-exp{display:none}}
-#btnHome{padding:6px 8px;display:grid;place-items:center;flex:none}
-#selbar.paint{flex-wrap:wrap}
-#selbar.paint .btn[aria-pressed="true"]{background:var(--brass);color:var(--brass-ink);border-color:var(--brass);font-weight:700}
-@media (max-width:620px){#selbar.paint{max-width:calc(100% - 80px)} #selbar.paint .nm{display:none} #selbar .hint{display:none} #selbar{padding:5px 6px 5px 10px;gap:4px} #selbar .btn{padding:6px 9px;font-size:13px}}
-#zoom button[data-act="center"]{font-size:16px}
+summary{cursor:pointer}
+@media (prefers-reduced-motion: reduce){*{transition:none!important;animation:none!important}}
 </style>
 </head>
 <body>
 <div id="app">
   <header>
     <button class="hbtn" id="btnHome" aria-label="回首頁（房間列表）" title="回首頁（房間列表）" hidden><svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true"><path d="M4 11.5L12 4.5l8 7M6.5 10v9.5h11V10M10 19.5v-5h4v5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
-    <h1 id="title">戰術地圖</h1>
+    <div class="ttl"><span class="en" id="titleEn">Tactical map</span><h1 id="title">戰術地圖</h1></div>
     <span id="role" class="role solo">單機</span>
     <button id="floorTag" class="role floor" hidden></button>
     <span class="sp"></span>
@@ -824,7 +886,7 @@ function tplLabel(t){
 }
 
 /* ============ 畫布 ============ */
-const cv=$("#cv"), ctx=cv.getContext("2d");
+const cv=$("#cv"), ctx=cv.getContext("2d"), ACC=getComputedStyle(document.documentElement).getPropertyValue("--acc").trim()||"#fffa00"; // 強調色只在樣式表設定一次
 let bgImg=null, bgData=null;
 /* 格子線：依底圖顏色漸變（亮處偏深、暗處偏淺、色相跟著底圖），並略過地圖外的格子 */
 const gridCache={key:"",lines:null};
@@ -865,7 +927,7 @@ function ambient(){
   ambCache.key=key; ambCache.img=null;
   try{
     const W=64, H=36, c=document.createElement("canvas"); c.width=W; c.height=H; const x=c.getContext("2d",{willReadFrequently:true});
-    x.fillStyle="#24302d"; x.fillRect(0,0,W,H); x.drawImage(bgImg,b.x*W/cols,b.y*H/rows,b.w*W/cols,b.h*H/rows);
+    x.fillStyle="#262626"; x.fillRect(0,0,W,H); x.drawImage(bgImg,b.x*W/cols,b.y*H/rows,b.w*W/cols,b.h*H/rows);
     const im=x.getImageData(0,0,W,H), d=im.data;
     if (!full){ const m=[0,0,0], n=W*H; for (let i=0;i<d.length;i+=4) for (let k=0;k<3;k++) m[k]+=d[i+k]; for (let i=0;i<d.length;i+=4) for (let k=0;k<3;k++) d[i+k]=m[k]/n; }
     else { const r=3, tmp=new Float32Array(W*H);
@@ -893,7 +955,7 @@ const s2w=(x,y)=>[(x-S.view.x)/S.view.s, (y-S.view.y)/S.view.s];
 let raf=0; function draw(){ if(!raf) raf=requestAnimationFrame(()=>{raf=0; paint(); try{ updateHud(); }catch{} }); }
 function currentEntry(){ const c=S.combat; return (c.order||[])[c.turn]; }
 
-const tableImg = (()=>{ const i=new Image(); i.onload=()=>draw(); i.src="assets/table-surface.jpg"; return i; })();
+if (document.fonts && document.fonts.load) document.fonts.load('600 13px Saira').then(()=>draw()).catch(()=>{});
 
 const pxWallSprite = (() => {
   const c = document.createElement("canvas"); c.width = 16; c.height = 16;
@@ -927,21 +989,21 @@ function pxBrackets(x, y, w, h, len, lw, col){
 function paint(){
   const d=window.devicePixelRatio||1, W=cv.width/d, H=cv.height/d;
   ctx.setTransform(d,0,0,d,0,0);
-  ctx.fillStyle=getComputedStyle(document.documentElement).getPropertyValue("--table").trim()||"#0d1413";
+  ctx.fillStyle=getComputedStyle(document.documentElement).getPropertyValue("--table").trim()||"#121212";
   ctx.fillRect(0,0,W,H);
   const amb=ambient();
   if (amb){ ctx.save(); ctx.imageSmoothingEnabled=true; ctx.imageSmoothingQuality="high"; ctx.drawImage(amb,0,0,W,H); ctx.fillStyle="rgba(8,13,13,.3)"; ctx.fillRect(0,0,W,H); ctx.restore(); }
-  if (tableImg.complete && tableImg.naturalWidth){
-    const sc=Math.max(W/tableImg.naturalWidth, H/tableImg.naturalHeight), dw=tableImg.naturalWidth*sc, dh=tableImg.naturalHeight*sc;
-    ctx.save(); ctx.globalAlpha=amb?.12:.42; ctx.drawImage(tableImg,(W-dw)/2,(H-dh)/2,dw,dh); ctx.restore();
+  { // 桌面底：和首頁同一種格點
+    ctx.strokeStyle=amb?"rgba(255,255,255,.1)":"rgba(255,255,255,.14)"; ctx.lineWidth=1.5; ctx.beginPath();
+    for (let y=28;y<H+6;y+=56) for (let x=28;x<W+6;x+=56){ ctx.moveTo(x-5,y); ctx.lineTo(x+5,y); ctx.moveTo(x,y-5); ctx.lineTo(x,y+5); } ctx.stroke();
     const vg=ctx.createRadialGradient(W/2,H/2,Math.min(W,H)*.25,W/2,H/2,Math.max(W,H)*.75);
-    vg.addColorStop(0,"rgba(0,0,0,0)"); vg.addColorStop(1,amb?"rgba(5,9,9,.5)":"rgba(5,9,9,.68)");
+    vg.addColorStop(0,"rgba(0,0,0,0)"); vg.addColorStop(1,amb?"rgba(8,8,8,.45)":"rgba(8,8,8,.5)");
     ctx.fillStyle=vg; ctx.fillRect(0,0,W,H);
   }
   const {cols,rows}=S.cfg, s=S.view.s;
   ctx.save(); ctx.translate(Math.round(S.view.x),Math.round(S.view.y));
   ctx.save(); ctx.shadowColor="rgba(0,0,0,.62)"; ctx.shadowBlur=28; ctx.shadowOffsetY=6;
-  ctx.fillStyle="#24302d"; mapPath(s); ctx.fill(); ctx.restore();
+  ctx.fillStyle="#262626"; mapPath(s); ctx.fill(); ctx.restore();
   if (!bgImg){
     ctx.save(); mapPath(s); ctx.clip();
     ctx.fillStyle="rgba(255,255,255,.028)";
@@ -951,7 +1013,7 @@ function paint(){
   if (bgImg){ const b=bgBox();
     if (S.tool==="bg" && S.isGM){ ctx.globalAlpha=.35; ctx.drawImage(bgImg,b.x*s,b.y*s,b.w*s,b.h*s); ctx.globalAlpha=1; }
     ctx.save(); mapPath(s); ctx.clip(); ctx.drawImage(bgImg,b.x*s,b.y*s,b.w*s,b.h*s); ctx.restore();
-    if (S.tool==="bg" && S.isGM){ ctx.strokeStyle="#ffd36a"; ctx.lineWidth=2; ctx.setLineDash([8,5]); ctx.strokeRect(b.x*s,b.y*s,b.w*s,b.h*s); ctx.setLineDash([]); } }
+    if (S.tool==="bg" && S.isGM){ ctx.strokeStyle=ACC; ctx.lineWidth=2; ctx.setLineDash([8,5]); ctx.strokeRect(b.x*s,b.y*s,b.w*s,b.h*s); ctx.setLineDash([]); } }
   const walls=ensureBits(S.cfg.walls);
   ctx.save(); ctx.imageSmoothingEnabled=false;
   for(let i=0;i<walls.length;i++) if(walls.charCodeAt(i)===49){
@@ -969,7 +1031,7 @@ function paint(){
         if (segs[i+2]) ctx.fillRect(Math.round(a*s)-eo-1, Math.round(b*s)-1, ew+2, Math.ceil(s)+2);
         else ctx.fillRect(Math.round(a*s)-1, Math.round(b*s)-eo-1, Math.ceil(s)+2, ew+2);
       }
-      ctx.fillStyle="rgba(232,208,148,.88)";
+      ctx.fillStyle="rgba(237,237,237,.85)";
       for (let i=0;i<segs.length;i+=3){ const a=segs[i], b=segs[i+1];
         if (segs[i+2]) ctx.fillRect(Math.round(a*s)-eo, Math.round(b*s), ew, Math.ceil(s));
         else ctx.fillRect(Math.round(a*s), Math.round(b*s)-eo, Math.ceil(s), ew);
@@ -991,7 +1053,7 @@ function paint(){
   }
   if (s>=16){
     const tk=Math.max(2, Math.round(s*0.09)), cw=gw;
-    ctx.fillStyle="rgba(244,224,166,.58)";
+    ctx.fillStyle="rgba(255,255,255,.5)";
     for (let y=1;y<rows;y++) for (let x=1;x<cols;x++) if (!isVoid(x,y)&&!isVoid(x-1,y)&&!isVoid(x,y-1)){
       const px=Math.round(x*s), py=Math.round(y*s);
       ctx.fillRect(px-tk,py-go,tk*2+cw,cw); ctx.fillRect(px-go,py-tk,cw,tk*2+cw);
@@ -1001,7 +1063,7 @@ function paint(){
     const [hx,hy]=hoverCell.split(",").map(Number);
     if (inMap(hx,hy)){
       const px=Math.round(hx*s)+2, py=Math.round(hy*s)+2, sz=Math.max(4,Math.round(s)-4);
-      pxBrackets(px, py, sz, sz, Math.max(4,s*0.22), Math.max(2,s*0.06), "rgba(244,218,136,.68)");
+      pxBrackets(px, py, sz, sz, Math.max(4,s*0.22), Math.max(2,s*0.06), hexA(ACC,.8));
     }
   }
   ctx.lineWidth=1;
@@ -1061,8 +1123,8 @@ function paint(){
     }
   }
   drawAreas(s, toks, hitCells);
-  if (S.tool==="reveal" && S.isGM && !S.preview && S.cfg.reveal){ const rv=ensureBits(S.cfg.reveal); ctx.fillStyle="rgba(255,214,102,.2)"; ctx.beginPath(); for (let i=0;i<rv.length;i++) if (rv.charCodeAt(i)===49) ctx.rect((i%cols)*s,((i/cols)|0)*s,s,s); ctx.fill(); }
-  if (S.paint){ ctx.fillStyle = S.paint.mode==="shape" ? (S.paint.value?"rgba(120,220,140,.5)":"rgba(230,80,70,.5)") : S.paint.mode==="area" ? (S.paint.value?hexA((S.cfg.areas?.[S.areaSel]?.color)||"#7fb8ff",.45):"rgba(0,0,0,.4)") : S.paint.mode==="walls" ? (S.paint.value?"rgba(20,20,20,.6)":"rgba(255,255,255,.25)") : (S.paint.value?"rgba(255,230,140,.35)":"rgba(0,0,0,.45)");
+  if (S.tool==="reveal" && S.isGM && !S.preview && S.cfg.reveal){ const rv=ensureBits(S.cfg.reveal); ctx.fillStyle=hexA(ACC,.16); ctx.beginPath(); for (let i=0;i<rv.length;i++) if (rv.charCodeAt(i)===49) ctx.rect((i%cols)*s,((i/cols)|0)*s,s,s); ctx.fill(); }
+  if (S.paint){ ctx.fillStyle = S.paint.mode==="shape" ? (S.paint.value?"rgba(120,220,140,.5)":"rgba(230,80,70,.5)") : S.paint.mode==="area" ? (S.paint.value?hexA((S.cfg.areas?.[S.areaSel]?.color)||"#7fb8ff",.45):"rgba(0,0,0,.4)") : S.paint.mode==="walls" ? (S.paint.value?"rgba(20,20,20,.6)":"rgba(255,255,255,.25)") : (S.paint.value?hexA(ACC,.35):"rgba(0,0,0,.45)");
     for (const k of S.paint.cells){ const [x,y]=k.split(",").map(Number); ctx.fillRect(x*s,y*s,s,s); } }
   {
     const arr=Object.entries(S.arrows).filter(([,a])=>arrowVisible(a));
@@ -1084,7 +1146,7 @@ function paint(){
     const tk=S.tokens[gesture.holdTid], p=tokPos(gesture.holdTid), f=FOOT[tk.size]||1, cx=(p.x+f/2)*s, cy=(p.y+f/2)*s, r=f*s/2*0.86+10;
     const frac=gesture.bindTo?1:Math.min(1,(performance.now()-gesture.holdStart)/3000);
     ctx.lineWidth=6; ctx.strokeStyle="rgba(12,18,17,.6)"; ctx.beginPath(); ctx.arc(cx,cy,r,0,7); ctx.stroke();
-    ctx.strokeStyle=gesture.bindTo?"#7be08a":"#ffd36a"; ctx.beginPath(); ctx.arc(cx,cy,r,-Math.PI/2,-Math.PI/2+frac*Math.PI*2); ctx.stroke();
+    ctx.strokeStyle=gesture.bindTo?"#7be08a":ACC; ctx.beginPath(); ctx.arc(cx,cy,r,-Math.PI/2,-Math.PI/2+frac*Math.PI*2); ctx.stroke();
     pill(cx, cy-r-16, gesture.bindTo?`放開即綁定到 ${tk.name}`:`綁定中 ${Math.ceil(3-frac*3)} 秒`);
   }
   if (S.ruler){ const r=S.ruler; lineLabel((r.x0+.5)*s,(r.y0+.5)*s,(r.x1+.5)*s,(r.y1+.5)*s, fmtM(gridDist(r.x1-r.x0,r.y1-r.y0))); }
@@ -1171,17 +1233,14 @@ function keepAnimating(){ if (REDUCE_MOTION || animT) return; animT=setTimeout((
 function hexA(hex,a){ const m=/^#?([0-9a-f]{6})$/i.exec(hex||""); if(!m) return `rgba(224,96,58,${a})`; const n=parseInt(m[1],16); return `rgba(${n>>16},${(n>>8)&255},${n&255},${a})`; }
 function roundRect(x,y,w,h,r){ r=Math.max(0,Math.min(r,w/2,h/2)); ctx.beginPath(); ctx.moveTo(x+r,y); ctx.arcTo(x+w,y,x+w,y+h,r); ctx.arcTo(x+w,y+h,x,y+h,r); ctx.arcTo(x,y+h,x,y,r); ctx.arcTo(x,y,x+w,y,r); ctx.closePath(); }
 function pill(x,y,text){
-  ctx.font='600 13px "Chakra Petch","Noto Sans TC",sans-serif';
-  const wd=ctx.measureText(text).width+16;
-  ctx.save(); ctx.shadowColor="rgba(0,0,0,.45)"; ctx.shadowBlur=8; ctx.shadowOffsetY=2;
-  ctx.fillStyle="rgba(12,18,17,.92)"; roundRect(x-wd/2,y-11,wd,22,11); ctx.fill();
-  ctx.restore();
-  ctx.strokeStyle="rgba(216,173,66,.5)"; ctx.lineWidth=1; roundRect(x-wd/2,y-11,wd,22,11); ctx.stroke();
-  ctx.fillStyle="#f6f1e2"; ctx.textAlign="center"; ctx.textBaseline="middle"; ctx.fillText(text,x,y+1);
+  ctx.font='600 13px Saira,"Noto Sans TC",sans-serif';
+  const wd=Math.round(ctx.measureText(text).width)+22, px=Math.round(x-wd/2), py=Math.round(y-11);
+  ctx.fillStyle="rgba(22,22,22,.94)"; ctx.fillRect(px,py,wd,22); ctx.fillStyle=ACC; ctx.fillRect(px,py,5,22); x+=2.5;
+  ctx.fillStyle="#ffffff"; ctx.textAlign="center"; ctx.textBaseline="middle"; ctx.fillText(text,x,y+1);
 }
 function lineLabel(x0,y0,x1,y1,text){
-  ctx.strokeStyle="#ffd36a"; ctx.lineWidth=2.5; ctx.setLineDash([8,5]); ctx.beginPath(); ctx.moveTo(x0,y0); ctx.lineTo(x1,y1); ctx.stroke(); ctx.setLineDash([]);
-  ctx.fillStyle="#ffd36a"; ctx.beginPath(); ctx.arc(x0,y0,4,0,7); ctx.arc(x1,y1,4,0,7); ctx.fill();
+  ctx.strokeStyle=ACC; ctx.lineWidth=2.5; ctx.setLineDash([8,5]); ctx.beginPath(); ctx.moveTo(x0,y0); ctx.lineTo(x1,y1); ctx.stroke(); ctx.setLineDash([]);
+  ctx.fillStyle=ACC; ctx.beginPath(); ctx.arc(x0,y0,4,0,7); ctx.arc(x1,y1,4,0,7); ctx.fill();
   pill((x0+x1)/2,(y0+y1)/2-16,text);
 }
 const pxTokCache = new Map();
@@ -1191,7 +1250,7 @@ function pxTokenSprite(col, isMine){
   const c = document.createElement("canvas"); c.width = 24; c.height = 24;
   const g = c.getContext("2d");
   const hi = mixHex(col, "#ffffff", 0.34), lo = mixHex(col, "#000000", 0.36);
-  const rim = isMine ? "#f4cf6a" : "#e6e1d0", rimHi = "#ffffff", rimLo = isMine ? "#9e7722" : "#7c7b72";
+  const rim = isMine ? ACC : "#ededed", rimHi = "#ffffff", rimLo = isMine ? "#8f8c00" : "#7c7b72";
   for (let y = 0; y < 24; y++) for (let x = 0; x < 24; x++) {
     const dx = x - 11.5, dy = y - 11.5, d = Math.hypot(dx, dy);
     if (d > 11.4) continue;
@@ -1233,7 +1292,7 @@ function drawToken(t,s,hitCells){
   if (tim){
     ctx.save(); octPath(cx,cy,r); ctx.clip(); ctx.drawImage(tim,cx-r,cy-r,r*2,r*2); ctx.restore();
     octPath(cx,cy,r); ctx.lineWidth=Math.max(2,s*0.08); ctx.strokeStyle="#0b0f0f"; ctx.stroke();
-    octPath(cx,cy,Math.max(2,r-1)); ctx.lineWidth=Math.max(1.5,s*0.05); ctx.strokeStyle=t.ownerId===S.me?"#f4cf6a":"#e6e1d0"; ctx.stroke();
+    octPath(cx,cy,Math.max(2,r-1)); ctx.lineWidth=Math.max(1.5,s*0.05); ctx.strokeStyle=t.ownerId===S.me?ACC:"#ededed"; ctx.stroke();
   } else {
     const sp = pxTokenSprite(col, t.ownerId===S.me);
     ctx.save(); ctx.imageSmoothingEnabled=false; ctx.drawImage(sp, cx-r, cy-r, r*2, r*2); ctx.restore();
@@ -1241,14 +1300,14 @@ function drawToken(t,s,hitCells){
   if (hit){ pxBrackets(cx-r-3, cy-r-3, r*2+6, r*2+6, Math.max(4,r*.4), Math.max(2,s*.07), "#ff5a4a"); }
   if (isTurn){
     const pulse=REDUCE_MOTION?0:Math.round(Math.sin(performance.now()/240)*2);
-    pxBrackets(cx-r-4-pulse, cy-r-4-pulse, r*2+8+pulse*2, r*2+8+pulse*2, Math.max(5,r*.48), Math.max(2,s*.08), "#f5ca54");
+    pxBrackets(cx-r-4-pulse, cy-r-4-pulse, r*2+8+pulse*2, r*2+8+pulse*2, Math.max(5,r*.48), Math.max(2,s*.08), ACC);
   }
   if (S.sel===t.id){
     const pad = isTurn ? 8 : 4;
     pxBrackets(cx-r-pad, cy-r-pad, r*2+pad*2, r*2+pad*2, Math.max(5,r*.45), Math.max(2,s*.07), "#ffffff");
   }
   if (hoverTok===t.id && S.sel!==t.id){
-    pxBrackets(cx-r-3, cy-r-3, r*2+6, r*2+6, Math.max(4,r*.38), Math.max(1.5,s*.05), "rgba(244,218,136,.85)");
+    pxBrackets(cx-r-3, cy-r-3, r*2+6, r*2+6, Math.max(4,r*.38), Math.max(1.5,s*.05), hexA(ACC,.85));
   }
   const name=t.name||"?";
   const inner = r*2 > 56 ? name : [...name][0];
@@ -1257,20 +1316,19 @@ function drawToken(t,s,hitCells){
     const fs=Math.max(9, Math.min(r*0.78, 21)); ctx.font=`700 ${fs}px "Noto Sans TC",sans-serif`;
     let txt=inner; while (ctx.measureText(txt).width > r*1.65 && txt.length>1) txt=txt.slice(0,-1);
     ctx.fillStyle="rgba(8,12,12,.85)"; ctx.fillText(txt,cx+1,cy+2);
-    ctx.fillStyle="#fffdf5"; ctx.fillText(txt,cx,cy+1);
+    ctx.fillStyle="#ffffff"; ctx.fillText(txt,cx,cy+1);
   }
   if ((tim || r*2 <= 56) && s>=26){
     ctx.font='600 11px "Noto Sans TC",sans-serif'; const wd=Math.round(ctx.measureText(name).width)+12, ny=cy+r+3;
-    ctx.fillStyle="rgba(10,15,15,.9)"; ctx.fillRect(Math.round(cx-wd/2),ny,wd,16);
-    ctx.strokeStyle="rgba(216,173,66,.45)"; ctx.lineWidth=1; ctx.strokeRect(Math.round(cx-wd/2)+.5,ny+.5,wd-1,15);
-    ctx.fillStyle="#f3f1e6"; ctx.fillText(name,cx,ny+8.5);
+    ctx.fillStyle=isTurn?ACC:"rgba(22,22,22,.92)"; ctx.fillRect(Math.round(cx-wd/2),ny,wd,17);
+    ctx.fillStyle=isTurn?"#161616":"#ffffff"; ctx.fillText(name,cx,ny+8.5);
   }
-  if (t.hidden){ ctx.font='700 10px "Noto Sans TC",sans-serif'; ctx.fillStyle="#ffd36a"; ctx.fillText("隱藏",cx,cy-r-7); }
+  if (t.hidden){ ctx.font='700 10px "Noto Sans TC",sans-serif'; ctx.fillStyle=ACC; ctx.fillText("隱藏",cx,cy-r-7); }
   if (t.cs){ const hp=hpOf(t), bw=Math.max(20,Math.round(r*1.75)), bx=Math.round(cx-bw/2), by=cy-r-(t.hidden?17:10);
     if (canSeeStats(t) && hp.max>0){ ctx.fillStyle="#0a0f0f"; ctx.fillRect(bx-1,by-1,bw+2,6); let x=bx;
       for (const [n,c2] of [[hp.ok,"#4fbf6a"],[hp.b,"#e6c35a"],[hp.l,"#e0702e"],[hp.a,"#c01f1f"]]){ if(!n) continue; const ww=bw*n/hp.max; ctx.fillStyle=c2; ctx.fillRect(x,by,ww,4); x+=ww; } }
     const st=hpState(hp); if (st.k!=="ok"){ ctx.font='700 11px "Noto Sans TC",sans-serif'; const tx=st.k==="dead"?(st.n==="摧毀"?"摧毀":"死亡"):st.k==="dying"?"瀕死":"昏迷", tw=Math.round(ctx.measureText(tx).width)+10; ctx.fillStyle=st.k==="dead"?"#4a0d0d":"#8c3214"; ctx.fillRect(Math.round(cx-tw/2),cy-8,tw,16); ctx.strokeStyle="#0b0f0f"; ctx.lineWidth=1; ctx.strokeRect(Math.round(cx-tw/2)+.5,cy-7.5,tw-1,15); ctx.fillStyle="#fff"; ctx.fillText(tx,cx,cy+.5); }
-    const nc=Object.keys(cbOf(t).conds||{}).length; if (nc && s>=26){ const ux=Math.round(cx+r*.72), uy=Math.round(cy-r*.72); ctx.font='700 10px "Chakra Petch",sans-serif'; ctx.fillStyle="#7b4bc9"; ctx.fillRect(ux-6,uy-6,12,12); ctx.strokeStyle="#0b0f0f"; ctx.lineWidth=1; ctx.strokeRect(ux-6.5,uy-6.5,13,13); ctx.fillStyle="#fff"; ctx.fillText(String(nc),ux,uy+.5); } }
+    const nc=Object.keys(cbOf(t).conds||{}).length; if (nc && s>=26){ const ux=Math.round(cx+r*.72), uy=Math.round(cy-r*.72); ctx.font='700 10px Saira,sans-serif'; ctx.fillStyle="#7b4bc9"; ctx.fillRect(ux-6,uy-6,12,12); ctx.strokeStyle="#0b0f0f"; ctx.lineWidth=1; ctx.strokeRect(ux-6.5,uy-6.5,13,13); ctx.fillStyle="#fff"; ctx.fillText(String(nc),ux,uy+.5); } }
   ctx.globalAlpha=1;
 }
 
@@ -1616,6 +1674,8 @@ const ICONS = {
   clear:'<path d="M5 7h14M9 7V4h6v3M7 7l1 13h8l1-13" fill="none" stroke="currentColor" stroke-width="2"/>',
   bg:'<rect x="3" y="5" width="18" height="14" rx="1.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M5 17l5-6 4 4 2-2 3 4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><circle cx="16" cy="9" r="1.6" fill="currentColor"/>',
 };
+const EN = {select:"Select",arrow:"Arrow",ruler:"Ruler",circle:"Circle",cone:"Cone",rect:"Rect",line:"Line",pat:"Custom",walls:"Walls",reveal:"Reveal",shape:"Shape",area:"Zone",bg:"Image"};
+const tl = (en,n) => `<span>${en?`<span class="en">${en}</span>`:""}${n}</span>`;
 const svg = k => `<svg viewBox="0 0 24 24" aria-hidden="true">${ICONS[k]}</svg>`;
 const RANGE_TOOLS=[["circle","圓形"],["cone","錐形"],["rect","矩形"],["line","直線"],["pat","自訂"]];
 const LAYER_TOOLS=[["walls","牆壁"],["reveal","揭露區"],["shape","地形"],["area","區域"]];
@@ -1633,17 +1693,17 @@ function renderTools(){
   const rActive=RANGE_TOOLS.some(([k])=>S.tool===k), rCur=RANGE_TOOLS.find(([k])=>S.tool===k);
   const lActive=S.tool==="bg"||LAYER_TOOLS.some(([k])=>S.tool===k), lCur=S.tool==="bg"?["bg","底圖"]:LAYER_TOOLS.find(([k])=>S.tool===k);
   if (S.tool==="bg" && !(S.isGM && S.cfg.bgId)) S.tool="select";
-  let h=`<button class="tool" data-tool="select" aria-pressed="${S.tool==="select"}">${svg("select")}<span>選取</span></button>`;
-  if (S.spec){ h+=`<button class="tool" data-tool="ruler" aria-pressed="${S.tool==="ruler"}">${svg("ruler")}<span>量尺</span></button>`;
-    if (S.cfg.fog) h+=`<button class="tool" data-act="specFog" aria-pressed="${!S.specAll}">${svg("circle")}<span>${S.specAll?"迷霧：關":"迷霧：開"}</span></button>`;
-    h+=`<button class="tool" data-act="openCard">${svg("card")}<span>角色卡</span></button>`; $("#tools").innerHTML=h; return; }
-  h+=`<button class="tool" data-tool="arrow" aria-pressed="${S.tool==="arrow"}">${svg("arrow")}<span>箭頭</span></button>`;
-  h+=`<button class="tool" data-tool="ruler" aria-pressed="${S.tool==="ruler"}">${svg("ruler")}<span>量尺</span></button>`;
-  h+=`<button class="tool" data-grp="range" aria-pressed="${rActive||openToolGrp==="range"}">${svg(rCur?rCur[0]:"circle")}<span>${rCur?rCur[1]:"範圍"} ▾</span></button>`;
-  if (S.isGM) h+=`<button class="tool gmonly" data-grp="layer" aria-pressed="${lActive||openToolGrp==="layer"}">${svg(lCur?lCur[0]:"walls")}<span>${lCur?lCur[1]:"圖層"} ▾</span></button>`;
-  h+=`<button class="tool${S.isGM?" gmonly":""}" data-act="add">${svg("add")}<span>${S.isGM?"新增":"召喚"}</span></button>`;
-  h+=`<button class="tool" data-act="clearTpl">${svg("clear")}<span>清除</span></button>`;
-  h+=`<button class="tool" data-act="openCard">${svg("card")}<span>角色卡</span></button>`;
+  let h=`<button class="tool" data-tool="select" aria-pressed="${S.tool==="select"}">${svg("select")}${tl("Select","選取")}</button>`;
+  if (S.spec){ h+=`<button class="tool" data-tool="ruler" aria-pressed="${S.tool==="ruler"}">${svg("ruler")}${tl("Ruler","量尺")}</button>`;
+    if (S.cfg.fog) h+=`<button class="tool" data-act="specFog" aria-pressed="${!S.specAll}">${svg("circle")}${tl("Fog",S.specAll?"迷霧：關":"迷霧：開")}</button>`;
+    h+=`<button class="tool" data-act="openCard">${svg("card")}${tl("Sheet","角色卡")}</button>`; $("#tools").innerHTML=h; return; }
+  h+=`<button class="tool" data-tool="arrow" aria-pressed="${S.tool==="arrow"}">${svg("arrow")}${tl("Arrow","箭頭")}</button>`;
+  h+=`<button class="tool" data-tool="ruler" aria-pressed="${S.tool==="ruler"}">${svg("ruler")}${tl("Ruler","量尺")}</button>`;
+  h+=`<button class="tool" data-grp="range" aria-pressed="${rActive||openToolGrp==="range"}">${svg(rCur?rCur[0]:"circle")}${tl(rCur?EN[rCur[0]]:"Area",(rCur?rCur[1]:"範圍")+" ▾")}</button>`;
+  if (S.isGM) h+=`<button class="tool gmonly" data-grp="layer" aria-pressed="${lActive||openToolGrp==="layer"}">${svg(lCur?lCur[0]:"walls")}${tl(lCur?EN[lCur[0]]:"Layers",(lCur?lCur[1]:"圖層")+" ▾")}</button>`;
+  h+=`<button class="tool${S.isGM?" gmonly":""}" data-act="add">${svg("add")}${tl(S.isGM?"Add":"Summon",S.isGM?"新增":"召喚")}</button>`;
+  h+=`<button class="tool" data-act="clearTpl">${svg("clear")}${tl("Clear","清除")}</button>`;
+  h+=`<button class="tool" data-act="openCard">${svg("card")}${tl("Sheet","角色卡")}</button>`;
   $("#tools").innerHTML=h;
   if (openToolGrp) renderToolPop();
 }
@@ -1742,6 +1802,7 @@ function renderPanel(){
   panelDirty=false;
   const tabs=tabsFor(); if(!tabs.some(t=>t[0]===S.tab)) S.tab="token";
   $("#tabs").innerHTML = `<div class="sheet-tabs">${tabs.map(([k,n])=>`<button class="tab" role="tab" data-tab="${k}" aria-selected="${S.tab===k}">${n}</button>`).join("")}</div><button class="sheet-exp" data-exp aria-label="展開或收合面板" title="展開／收合">${$("#sheet").classList.contains("full")?"⤡":"⤢"}</button><button class="close" aria-label="關閉面板" data-close>×</button>`;
+  { const cur=$("#tabs .tab[aria-selected=true]"), bx=$("#tabs .sheet-tabs"); if (cur && bx) bx.scrollLeft=cur.offsetLeft-bx.offsetLeft-(bx.clientWidth-cur.offsetWidth)/2; }
   const body=$("#sheetBody");
   body.innerHTML = S.tab==="token"?panelToken() : S.tab==="players"?panelPlayers() : S.tab==="init"?panelInit() : S.tab==="map"?panelMap() : S.tab==="music"?panelMusic() : S.tab==="pats"?panelPats() : S.tab==="fight"?panelFight() : panelSaves();
 }
@@ -1759,8 +1820,8 @@ function panelToken(){
   let h="";
   if (S.selTpl && S.templates[S.selTpl]){
     const t=S.templates[S.selTpl], bn=t.bind&&S.tokens[t.bind.tid], ed=canDeleteTpl(t);
-    h+=`<h3>選取的範圍</h3><div class="item">${tokDot(t)}<span class="nm">${esc(tplLabel(t))}${bn?`<br><span class="meta">綁定在「${esc(bn.name)}」</span>`:""}</span>${ed&&bn?`<button class="btn" data-act="unbindTpl">解除綁定</button>`:""}${ed?`<button class="btn warn" data-act="delTpl">刪除</button>`:""}</div>
-    ${ed?`<h3>效果顏色</h3>${fxSwatches(t.color,"tc")}`:""}
+    h+=`<h3 data-en="AREA">選取的範圍</h3><div class="item">${tokDot(t)}<span class="nm">${esc(tplLabel(t))}${bn?`<br><span class="meta">綁定在「${esc(bn.name)}」</span>`:""}</span>${ed&&bn?`<button class="btn" data-act="unbindTpl">解除綁定</button>`:""}${ed?`<button class="btn warn" data-act="delTpl">刪除</button>`:""}</div>
+    ${ed?`<h3 data-en="COLOR">效果顏色</h3>${fxSwatches(t.color,"tc")}`:""}
     ${ed?`<p class="hint">拖曳範圍可移動。拖白色圓點可旋轉（圓形是調整半徑，錐形和直線也能拉長縮短）。把範圍拖到棋子上停 3 秒就會綁定，之後跟著棋子走。</p>`:""}`;
   }
   const t=S.sel && S.tokens[S.sel];
@@ -1792,7 +1853,7 @@ function panelToken(){
     h+=`<div class="row">${canControl(t)?`<button class="btn gm" data-act="charProfile" data-id="${S.sel}">填寫角色資料</button>`:""}<button class="btn" data-act="fxOpen" data-id="${S.sel}">${canControl(t)?(t.cs?"戰鬥面板":"建立角色卡"):"設為攻擊目標"}</button></div>`;
   } else if (!S.selTpl) h+=`<p class="empty">點地圖上的棋子查看或編輯。${S.isGM?"用下方「新增棋子」放一個到地圖中央。":""}</p>`;
   const list=Object.entries(S.tokens).filter(([,t])=>S.isGM||tokenSeen(t));
-  if (list.length) h+=`<h3>地圖上的棋子</h3><div class="list">`+list.map(([id,t])=>`<div class="item">${tokDot(t)}<span class="nm">${esc(t.name)}${t.hidden?' <span class="meta">（隱藏）</span>':""}</span><span class="meta">${t.ownerId?esc(nameOf(t.ownerId)):(t.claimable?"可認領":"")}</span><button class="btn" data-act="focus" data-id="${id}">定位</button></div>`).join("")+`</div>`;
+  if (list.length) h+=`<h3 data-en="TOKENS">地圖上的棋子</h3><div class="list">`+list.map(([id,t])=>`<div class="item">${tokDot(t)}<span class="nm">${esc(t.name)}${t.hidden?' <span class="meta">（隱藏）</span>':""}</span><span class="meta">${t.ownerId?esc(nameOf(t.ownerId)):(t.claimable?"可認領":"")}</span><button class="btn" data-act="focus" data-id="${id}">定位</button></div>`).join("")+`</div>`;
   return h;
 }
 function panelPlayers(){
@@ -1802,12 +1863,12 @@ function panelPlayers(){
   let h="";
   if (S.isGM) h+=`<p class="hint">你是 GM，可以移動所有棋子。在棋子面板勾選「開放玩家認領」後，玩家就能在這裡挑一個。</p><div class="row"><input type="number" id="pcCount" class="num" inputmode="numeric" min="1" max="20" value="5" style="width:68px" aria-label="部署數量"><button class="btn gm" data-act="addPCs">部署可認領角色</button></div>`;
   else h+=`<div class="row"><label>你的名字</label><span><b>${esc(S.myName||"未設定")}</b></span><button class="btn" data-act="rename">改名</button></div>`;
-  h+=`<h3>我的棋子</h3>`;
+  h+=`<h3 data-en="MY TOKENS">我的棋子</h3>`;
   h+= mine.length ? `<div class="list">`+mine.map(([id,t])=>`<div class="item">${tokDot(t)}<span class="nm">${esc(t.name)}${isCreator(t)?' <span class="meta">（召喚）</span>':""}</span><button class="btn gm" data-act="charProfile" data-id="${id}">資料</button><button class="btn" data-act="focus" data-id="${id}">定位</button>${isCreator(t)?"":`<button class="btn" data-act="releaseId" data-id="${id}">放棄</button>`}</div>`).join("")+`</div>` : `<p class="empty">還沒有。從下面挑一個認領。</p>`;
   h+=`<p class="hint">同一支手機或電腦再進來，棋子會自動還是你的。換裝置時，到下面「其他人的棋子」按「取回」並輸入取回碼。認錯了就按「放棄」再重選。</p>`;
-  h+=`<h3>可認領的棋子</h3>`;
+  h+=`<h3 data-en="OPEN">可認領的棋子</h3>`;
   h+= open.length ? `<div class="list">`+open.map(([id,t])=>`<div class="item">${tokDot(t)}<span class="nm">${esc(t.name)}</span><span class="meta">${esc(SIZES.find(s=>s.k===t.size)?.n||"")}</span><button class="btn primary" data-act="claim" data-id="${id}">認領</button></div>`).join("")+`</div>` : `<p class="empty">GM 還沒開放任何棋子。</p>`;
-  if (others.length){ h+=`<h3>其他人的棋子</h3><div class="list">`+others.map(([id,t])=>`<div class="item">${tokDot(t)}<span class="nm">${esc(t.name)}</span><span class="meta">${esc(nameOf(t.ownerId))}${S.peers[t.ownerId]?"・在線":""}</span>${!S.isGM&&t.pinHash?`<button class="btn" data-act="reclaim" data-id="${id}">取回</button>`:""}</div>`).join("")+`</div>`; }
+  if (others.length){ h+=`<h3 data-en="OTHERS">其他人的棋子</h3><div class="list">`+others.map(([id,t])=>`<div class="item">${tokDot(t)}<span class="nm">${esc(t.name)}</span><span class="meta">${esc(nameOf(t.ownerId))}${S.peers[t.ownerId]?"・在線":""}</span>${!S.isGM&&t.pinHash?`<button class="btn" data-act="reclaim" data-id="${id}">取回</button>`:""}</div>`).join("")+`</div>`; }
   return h;
 }
 function entryTok(e){ return e.tid ? (S.tokens[e.tid] || floorTok(e.tid)) : null; }
@@ -1822,49 +1883,49 @@ function panelInit(){
   if (S.isGM) h+=`<div class="row"><button class="btn" data-act="initPrev" ${order.length?"":"disabled"}>上一位</button><button class="btn gm" data-act="initNext" ${order.length?"":"disabled"}>下一位</button><button class="btn" data-act="initSort" ${order.length>1?"":"disabled"}>依先攻排序</button></div>`;
   else if (cur && isMineEntry(cur)) h+=`<div class="row"><button class="btn primary" data-act="initNext">結束我的回合</button></div>`;
   h+=fxInitButtons();
-  h+=`<h3>順序</h3>`;
+  h+=`<h3 data-en="ORDER">順序</h3>`;
   const rows=order.map((e,i)=>({e,i})).filter(({e})=>S.isGM||!entryHidden(e));
   if (!rows.length) h+=`<p class="empty">${S.isGM?"把棋子加進來，填好先攻再排序。":"GM 還沒開始排回合。"}</p>`;
   else h+=`<div class="list">`+rows.map(({e,i})=>{
     const t=entryTok(e), ed=canEditEntry(e), now=i===c.turn;
-    return `<div class="item" style="${now?"border:2px solid var(--brass)":""}"><span class="num meta" style="width:18px;text-align:right">${now?"▶":i+1}</span><span class="dot" style="background:${esc(t?t.color:"#888")}"></span><span class="nm">${esc(entryName(e))}${entryHidden(e)?' <span class="meta">（隱藏）</span>':""}</span><input type="number" inputmode="numeric" class="num" style="width:62px" data-ini="${i}" value="${e.init??""}" placeholder="先攻" aria-label="先攻" ${ed?"":"disabled"}>${S.isGM?`<button class="btn" data-act="initUp" data-i="${i}" aria-label="上移" ${i?"":"disabled"}>↑</button><button class="btn" data-act="initDown" data-i="${i}" aria-label="下移" ${i<order.length-1?"":"disabled"}>↓</button>`:""}${ed?`<button class="btn warn" data-act="initRemove" data-i="${i}" aria-label="移出順序">×</button>`:""}</div>`;
+    return `<div class="item${now?" cur":""}"><span class="num meta" style="width:18px;text-align:right">${now?"▶":i+1}</span><span class="dot" style="background:${esc(t?t.color:"#888")}"></span><span class="nm">${esc(entryName(e))}${entryHidden(e)?' <span class="meta">（隱藏）</span>':""}</span><input type="number" inputmode="numeric" class="num" style="width:62px" data-ini="${i}" value="${e.init??""}" placeholder="先攻" aria-label="先攻" ${ed?"":"disabled"}>${S.isGM?`<button class="btn" data-act="initUp" data-i="${i}" aria-label="上移" ${i?"":"disabled"}>↑</button><button class="btn" data-act="initDown" data-i="${i}" aria-label="下移" ${i<order.length-1?"":"disabled"}>↓</button>`:""}${ed?`<button class="btn warn" data-act="initRemove" data-i="${i}" aria-label="移出順序">×</button>`:""}</div>`;
   }).join("")+`</div>`;
   const inOrder=new Set(order.map(e=>e.tid).filter(Boolean));
   const addable=Object.entries(S.tokens).filter(([id,t])=>!inOrder.has(id) && (S.isGM || t.ownerId===S.me));
-  h+=`<h3>加入</h3>`;
+  h+=`<h3 data-en="ADD">加入</h3>`;
   h+= addable.length ? `<div class="list">`+addable.map(([id,t])=>`<div class="item">${tokDot(t)}<span class="nm">${esc(t.name)}</span><button class="btn" data-act="addInit" data-id="${id}">加入</button></div>`).join("")+`</div>` : `<p class="empty">${S.isGM?"地圖上的棋子都已加入。":"你的棋子都已加入。"}</p>`;
   if (S.isGM){
     h+=`${addable.length>1?`<div class="row"><button class="btn" data-act="initAddAll">全部加入</button></div>`:""}
     <div class="row"><input type="text" id="iCustom" placeholder="不在地圖上的項目，例如：毒霧擴散" maxlength="24" aria-label="自訂項目名稱"><button class="btn" data-act="initCustom">加入</button></div>
-    <h3>結束戰鬥</h3><div class="row"><button class="btn warn" data-act="initReset">清空順序並回到第 1 輪</button></div>`;
+    <h3 data-en="END">結束戰鬥</h3><div class="row"><button class="btn warn" data-act="initReset">清空順序並回到第 1 輪</button></div>`;
   }
   return h;
 }
 function panelMap(){
   const c=S.cfg;
   return `${panelLayers()}
-  <h3>場景插圖</h3><p class="hint">一張讓玩家感受氣氛的插圖，直接鋪成底圖；格子大小與牆壁不變，格子線會自動配合插圖換色。</p>${sceneCards()}
-  <h3>地圖範本</h3><p class="hint">點一張套用：會改變格子大小、換上程式畫的底圖，地城類還會自動設好牆壁（開戰爭迷霧時擋視線）。</p>${presetCards("preset")}
-  <h3>格子</h3>
+  <h3 data-en="SCENE">場景插圖</h3><p class="hint">一張讓玩家感受氣氛的插圖，直接鋪成底圖；格子大小與牆壁不變，格子線會自動配合插圖換色。</p>${sceneCards()}
+  <h3 data-en="PRESETS">地圖範本</h3><p class="hint">點一張套用：會改變格子大小、換上程式畫的底圖，地城類還會自動設好牆壁（開戰爭迷霧時擋視線）。</p>${presetCards("preset")}
+  <h3 data-en="GRID">格子</h3>
   <div class="row"><label for="mCols">寬</label><input type="number" inputmode="numeric" class="num" id="mCols" min="4" max="${MAX_GRID}" value="${c.cols}"><label for="mRows" style="min-width:auto">高</label><input type="number" inputmode="numeric" class="num" id="mRows" min="4" max="${MAX_GRID}" value="${c.rows}"><span class="hint">格</span></div>
   <div class="row"><label for="mMeters">每格</label><input type="number" inputmode="decimal" class="num" id="mMeters" min="0.5" max="100" step="0.5" value="${c.meters}"><span class="hint">米（本規則預設 2 米）</span></div>
   <div class="row"><button class="btn" data-act="applyGrid">套用格子大小</button></div>
-  <h3>戰爭迷霧</h3>
+  <h3 data-en="FOG">戰爭迷霧</h3>
   <label class="switch"><input type="checkbox" id="mFog" ${c.fog?"checked":""}>開啟戰爭迷霧</label>
   <label class="switch"><input type="checkbox" id="mShare" ${c.shareVision?"checked":""}>玩家共享隊伍視野</label>
   <p class="hint">玩家只看得到自己棋子視野內、沒被牆壁擋住的格子，以及「揭露區」塗開的地方。按上方「玩家視角」可預覽。</p>
   <div class="row"><button class="btn" data-act="clearWalls">清除全部牆壁</button><button class="btn" data-act="clearReveal">清除揭露區</button></div>
-  <h3>地圖底圖</h3>
+  <h3 data-en="IMAGE">地圖底圖</h3>
   <div class="row"><input type="file" id="mBg" accept="image/*" aria-label="選擇底圖圖片"></div>
   <p class="hint">圖片會自動壓縮後存進房間。</p>
-  ${c.bgId?(()=>{ const b=bgFields(); return `<h3>底圖大小與位置</h3>
+  ${c.bgId?(()=>{ const b=bgFields(); return `<h3 data-en="PLACEMENT">底圖大小與位置</h3>
   <div class="row"><label for="mBgW">底圖寬</label><input type="number" inputmode="decimal" class="num" id="mBgW" min="1" max="${MAX_GRID*4}" step="0.1" value="${r2(b.bgW)}"><span class="hint">格</span></div>
   <p class="hint">底圖上如果畫了格線：數一下圖上橫向有幾格，填進「底圖寬」，格子就會一樣大，再拖曳對齊。</p>
   <div class="row"><label for="mBgX">位移</label><span class="hint">X</span><input type="number" inputmode="decimal" class="num" id="mBgX" step="0.1" value="${r2(b.bgX)}"><span class="hint">Y</span><input type="number" inputmode="decimal" class="num" id="mBgY" step="0.1" value="${r2(b.bgY)}"></div>
   <div class="row"><button class="btn gm" data-act="bgTool">在地圖上拖曳調整</button></div>
   <div class="row"><button class="btn" data-act="bgFitW">等比鋪滿寬度</button><button class="btn" data-act="bgStretch">拉伸填滿格子</button></div>
   <div class="row"><button class="btn" data-act="fitBg">格子高度配合圖片</button><button class="btn warn" data-act="rmBg">移除底圖</button></div>`; })():""}
-  <h3>房間</h3>
+  <h3 data-en="ROOM">房間</h3>
   <div class="row"><input type="text" id="mTitle" value="${esc(c.title||"")}" maxlength="40" aria-label="地圖名稱"><button class="btn" data-act="saveTitle">改名</button></div>
   ${S.online?`<p class="hint">房間代碼 <span class="code">${esc(S.room)}</span></p><div class="row"><button class="btn" data-act="changePw">更改 GM 密碼</button><button class="btn" data-act="leave">離開房間</button></div><div class="row"><button class="btn warn" data-act="delRoom">刪除這個房間</button></div>`:""}`;
 }
@@ -1872,7 +1933,7 @@ function panelSaves(){
   let h=`<p class="hint">地圖、棋子、範圍、回合都會自動保存，下次打開會在原處。這裡可以把目前戰場另存一份，之後隨時載回來。</p>
   <div class="row"><input type="text" id="sName" placeholder="例如：第三章・倉庫伏擊" maxlength="40" aria-label="存檔名稱"><button class="btn gm" data-act="save">另存</button></div>`;
   h+= S.saves.length ? `<div class="list">`+S.saves.map(s=>`<div class="item"><span class="nm">${esc(s.name)}<br><span class="meta num">${new Date(s.at).toLocaleString("zh-TW",{month:"numeric",day:"numeric",hour:"2-digit",minute:"2-digit"})} · ${Object.keys(s.tokens||{}).length} 棋子</span></span><button class="btn" data-act="load" data-id="${s.id}">載入</button><button class="btn warn" data-act="delSave" data-id="${s.id}" aria-label="刪除存檔">刪</button></div>`).join("")+`</div>` : `<p class="empty">還沒有存檔。</p>`;
-  h+=`<h3>開新戰場</h3><div class="row"><button class="btn warn" data-act="wipe">清空棋子、範圍與回合</button></div>`;
+  h+=`<h3 data-en="NEW FIELD">開新戰場</h3><div class="row"><button class="btn warn" data-act="wipe">清空棋子、範圍與回合</button></div>`;
   return h;
 }
 
@@ -2020,7 +2081,7 @@ async function cropImage(file, {square=false, title="裁切圖片", hint=""}={})
       c2.fill("evenodd");
       c2.strokeStyle="#fff"; c2.lineWidth=2; c2.setLineDash(square?[5,4]:[]); c2.strokeRect(r.x,r.y,r.w,r.h); c2.setLineDash([]);
       if (!square){ c2.strokeStyle="rgba(255,255,255,.35)"; c2.lineWidth=1; c2.beginPath(); for (let i=1;i<3;i++){ c2.moveTo(r.x+r.w*i/3,r.y); c2.lineTo(r.x+r.w*i/3,r.y+r.h); c2.moveTo(r.x,r.y+r.h*i/3); c2.lineTo(r.x+r.w,r.y+r.h*i/3); } c2.stroke(); }
-      c2.fillStyle="#ffd36a"; for (const [hx,hy] of [[r.x,r.y],[r.x+r.w,r.y],[r.x,r.y+r.h],[r.x+r.w,r.y+r.h]]){ c2.beginPath(); c2.arc(hx,hy,7,0,7); c2.fill(); }
+      c2.fillStyle=ACC; for (const [hx,hy] of [[r.x,r.y],[r.x+r.w,r.y],[r.x,r.y+r.h],[r.x+r.w,r.y+r.h]]){ c2.beginPath(); c2.arc(hx,hy,7,0,7); c2.fill(); }
       m.querySelector("#cropInfo").textContent=`裁切範圍 ${Math.round(R0.w)}×${Math.round(R0.h)} 像素（原圖 ${iw}×${ih}）`;
     };
     const pt=e=>{ const b=cv.getBoundingClientRect(); return [(e.clientX-b.left)/k, (e.clientY-b.top)/k]; };
@@ -2811,14 +2872,14 @@ function moveTokenToFloor(tid, fid){
 }
 function panelLayers(){
   const fl=floorsAll(), multi=fl.length>1, areas=Object.entries(S.cfg.areas||{}).filter(([,a])=>a);
-  let h=`<h3>樓層</h3><p class="hint">同一個房間可以有多張地圖（1F、2F、地下室…）。切換樓層時所有玩家會一起移動；棋子可在「棋子」面板搬到別層。</p>`;
-  h+=`<div class="list">`+fl.map(f=>`<div class="item" style="${f.active?"border:2px solid var(--brass)":""}"><span class="nm">${esc(f.name)}${f.active?' <span class="meta">（目前）</span>':""}${f.n?`<br><span class="meta">${f.n} 個棋子</span>`:""}</span>${f.active?"":`<button class="btn primary" data-act="floorGo" data-id="${f.id}">切換</button>`}<button class="btn" data-act="floorRen" data-id="${f.id}">改名</button>${f.active||!multi?"":`<button class="btn warn" data-act="floorDel" data-id="${f.id}" aria-label="刪除">刪</button>`}</div>`).join("")+`</div>`;
+  let h=`<h3 data-en="FLOORS">樓層</h3><p class="hint">同一個房間可以有多張地圖（1F、2F、地下室…）。切換樓層時所有玩家會一起移動；棋子可在「棋子」面板搬到別層。</p>`;
+  h+=`<div class="list">`+fl.map(f=>`<div class="item${f.active?" cur":""}"><span class="nm">${esc(f.name)}${f.active?' <span class="meta">（目前）</span>':""}${f.n?`<br><span class="meta">${f.n} 個棋子</span>`:""}</span>${f.active?"":`<button class="btn primary" data-act="floorGo" data-id="${f.id}">切換</button>`}<button class="btn" data-act="floorRen" data-id="${f.id}">改名</button>${f.active||!multi?"":`<button class="btn warn" data-act="floorDel" data-id="${f.id}" aria-label="刪除">刪</button>`}</div>`).join("")+`</div>`;
   h+=`<div class="row"><button class="btn" data-act="floorNew">＋ 新增樓層</button></div>`;
-  h+=`<h3>房間區域</h3><p class="hint">在地圖上圈出房間（例如寶庫、密室）。按「隱藏」後玩家完全看不到裡面，包括棋子；到時再「揭露」。</p>`;
+  h+=`<h3 data-en="ZONES">房間區域</h3><p class="hint">在地圖上圈出房間（例如寶庫、密室）。按「隱藏」後玩家完全看不到裡面，包括棋子；到時再「揭露」。</p>`;
   if (areas.length) h+=`<div class="list">`+areas.map(([id,a])=>{ const cnt=(a.bits||"").split("1").length-1, ed=S.areaSel===id&&S.tool==="area";
-    return `<div class="item" style="${ed?"border:2px solid var(--brass)":""}"><span class="dot" style="background:${esc(a.color||"#7fb8ff")}"></span><span class="nm">${esc(a.name||"區域")}<br><span class="meta">${cnt} 格 · ${a.hidden?"🔒 隱藏中":"顯示中"}</span></span><button class="btn ${a.hidden?"gm":""}" data-act="areaToggle" data-id="${id}">${a.hidden?"揭露":"隱藏"}</button><button class="btn" data-act="areaEdit" data-id="${id}">${ed?"畫格子中":"畫格子"}</button><button class="btn" data-act="areaRen" data-id="${id}">改名</button><button class="btn warn" data-act="areaDel" data-id="${id}" aria-label="刪除">刪</button></div>`; }).join("")+`</div>`;
+    return `<div class="item${ed?" cur":""}"><span class="dot" style="background:${esc(a.color||"#7fb8ff")}"></span><span class="nm">${esc(a.name||"區域")}<br><span class="meta">${cnt} 格 · ${a.hidden?"🔒 隱藏中":"顯示中"}</span></span><button class="btn ${a.hidden?"gm":""}" data-act="areaToggle" data-id="${id}">${a.hidden?"揭露":"隱藏"}</button><button class="btn" data-act="areaEdit" data-id="${id}">${ed?"畫格子中":"畫格子"}</button><button class="btn" data-act="areaRen" data-id="${id}">改名</button><button class="btn warn" data-act="areaDel" data-id="${id}" aria-label="刪除">刪</button></div>`; }).join("")+`</div>`;
   h+=`<div class="row"><button class="btn" data-act="areaNew">＋ 新增區域</button></div>`;
-  h+=`<h3>地圖形狀</h3><p class="hint">用「地形」工具在地圖上塗：<b>從地圖內開始塗</b>會挖掉格子，<b>從地圖外的空白處開始塗</b>會加上格子，超出範圍時地圖會自動擴大。</p>
+  h+=`<h3 data-en="SHAPE">地圖形狀</h3><p class="hint">用「地形」工具在地圖上塗：<b>從地圖內開始塗</b>會挖掉格子，<b>從地圖外的空白處開始塗</b>會加上格子，超出範圍時地圖會自動擴大。</p>
   <div class="row"><button class="btn gm" data-act="shapeTool">使用地形工具</button>${hasVoid()?`<button class="btn" data-act="shapeReset">恢復成完整矩形</button>`:""}</div>`;
   return h;
 }
@@ -2857,10 +2918,10 @@ function panelPats(){
   const list=Object.entries(S.patterns).sort((a,b)=>(a[1].at||0)-(b[1].at||0));
   let h=`<p class="hint">自己畫攻擊範圍的形狀，例如「前方三格的兩個角」或「從自己放射出去的三條線」。放到地圖上時以藍色格子（自己）為中心，可以轉 8 個方向。</p>
   <div class="row"><button class="btn primary" data-act="patNew">＋ 新增自訂範圍</button></div>`;
-  h+=`<h3>範圍清單</h3>`;
+  h+=`<h3 data-en="PATTERNS">範圍清單</h3>`;
   if (!list.length) return h+`<p class="empty">還沒有。按上面的按鈕畫一個。</p>`;
   h+=`<div class="list">`+list.map(([id,p])=>{ const on=S.patSel===id && S.tool==="pat";
-    return `<div class="item" style="${on?"border:2px solid var(--brass)":""}">${patMini(p.cells,0,p.color)}<span class="nm">${esc(p.name)}<br><span class="meta">${esc(fxName(p.color||"#d9483b"))} · ${patList(p.cells).length} 格 · ${esc(p.byName||"")}</span></span><button class="btn ${on?"":"primary"}" data-act="patUse" data-id="${id}">${on?"使用中":"使用"}</button>${canEditPat(p)?`<button class="btn" data-act="patEdit" data-id="${id}">編輯</button><button class="btn warn" data-act="patDel" data-id="${id}" aria-label="刪除">刪</button>`:`<button class="btn" data-act="patCopy" data-id="${id}">複製</button>`}</div>`; }).join("")+`</div>`;
+    return `<div class="item${on?" cur":""}">${patMini(p.cells,0,p.color)}<span class="nm">${esc(p.name)}<br><span class="meta">${esc(fxName(p.color||"#d9483b"))} · ${patList(p.cells).length} 格 · ${esc(p.byName||"")}</span></span><button class="btn ${on?"":"primary"}" data-act="patUse" data-id="${id}">${on?"使用中":"使用"}</button>${canEditPat(p)?`<button class="btn" data-act="patEdit" data-id="${id}">編輯</button><button class="btn warn" data-act="patDel" data-id="${id}" aria-label="刪除">刪</button>`:`<button class="btn" data-act="patCopy" data-id="${id}">複製</button>`}</div>`; }).join("")+`</div>`;
   h+=`<p class="hint">清單整個房間共用，大家都能使用；只有建立的人和 GM 能修改或刪除，其他人可以「複製」一份再改。</p>`;
   return h;
 }
@@ -3161,22 +3222,22 @@ $("#muCtl").addEventListener("change", e=>{ if (e.target.id==="muSeek"){ M.seeki
 /* --- 面板 --- */
 function panelMusic(){
   const st=M.state;
-  let h=`<h3>正在播放</h3>`;
+  let h=`<h3 data-en="PLAYING">正在播放</h3>`;
   h+= st ? `<div class="item"><span class="nm">${esc(st.title||guessTitle(st))}<br><span class="meta">${esc(KIND_NAME[st.kind]||"")} · ${st.playing?"播放中":"已暫停"}${st.loop?" · 單曲循環":st.all?" · 清單循環":""}</span></span>${S.isGM?`<button class="btn" data-act="muToggle">${st.playing?"暫停":"播放"}</button>`:""}</div>
   <div class="row"><label>循環</label>${[["off","不循環"],["one","單曲循環"],["all","清單循環"]].map(([k,n])=>`<button class="btn ${loopMode(st)===k?"primary":""}" data-act="muLoop" data-id="${k}">${n}</button>`).join("")}</div>
   <p class="hint">清單循環：一首播完自動換清單裡的下一首，播到最後再回到第一首（Bilibili 無法偵測播完，不會自動換）。</p>` : `<p class="empty">${S.isGM?"還沒播放音樂。":"GM 還沒播放音樂。"}</p>`;
   h+=`<div class="row"><label for="muVolP">我的音量</label><input type="range" id="muVolP" min="0" max="100" value="${M.muted?0:M.vol}"></div><p class="hint">音量只影響你自己這台裝置。Bilibili / Spotify 請用播放器裡的音量。</p>`;
   if (!S.isGM) return h;
-  h+=`<h3>播放網址</h3>
+  h+=`<h3 data-en="URL">播放網址</h3>
   <label class="fld"><span>YouTube、Bilibili、Spotify，或 mp3 等音檔直連</span><input type="url" id="muUrl" placeholder="https://www.youtube.com/watch?v=…" autocomplete="off"></label>
   <label class="fld"><span>名稱（可留空）</span><input type="text" id="muName" maxlength="60" placeholder="例如：戰鬥 BGM"></label>
   <div class="row"><button class="btn gm" data-act="muPlayUrl">立即播放</button><button class="btn" data-act="muAddUrl">加入清單</button></div>
-  <h3>上傳音樂檔</h3>
+  <h3 data-en="UPLOAD">上傳音樂檔</h3>
   <div class="row"><input type="file" id="muFile" accept="audio/*,.mp3,.m4a,.ogg,.wav,.flac,.aac,.opus" aria-label="選擇音樂檔"></div>
   <p class="hint">${S.online?"上限 20 MB，會存進房間讓所有玩家下載播放（佔用 Firebase 空間與流量，建議用 mp3 / m4a）。":"單機模式：檔案只在這次開啟期間有效，重新整理後要重選。"}</p>`;
   const pl=Object.entries(M.playlist).sort((a,b)=>(a[1].at||0)-(b[1].at||0));
-  h+=`<h3>播放清單</h3>`;
-  h+= pl.length ? `<div class="list">`+pl.map(([id,p])=>{ const on=st&&st.kind===p.kind&&st.src===p.src; return `<div class="item" style="${on?"border:2px solid var(--brass)":""}"><span class="nm">${esc(p.title||guessTitle(p))}<br><span class="meta">${esc(KIND_NAME[p.kind]||"")}${p.size?` · ${(p.size/1048576).toFixed(1)} MB`:""}</span></span><button class="btn ${on?"":"primary"}" data-act="muPlayItem" data-id="${id}">${on?"重播":"播放"}</button><button class="btn" data-act="muRenameItem" data-id="${id}">改名</button><button class="btn warn" data-act="muDelItem" data-id="${id}" aria-label="刪除">刪</button></div>`; }).join("")+`</div>` : `<p class="empty">清單是空的。把常用的 BGM 加進來，跑團時一鍵切換。</p>`;
+  h+=`<h3 data-en="PLAYLIST">播放清單</h3>`;
+  h+= pl.length ? `<div class="list">`+pl.map(([id,p])=>{ const on=st&&st.kind===p.kind&&st.src===p.src; return `<div class="item${on?" cur":""}"><span class="nm">${esc(p.title||guessTitle(p))}<br><span class="meta">${esc(KIND_NAME[p.kind]||"")}${p.size?` · ${(p.size/1048576).toFixed(1)} MB`:""}</span></span><button class="btn ${on?"":"primary"}" data-act="muPlayItem" data-id="${id}">${on?"重播":"播放"}</button><button class="btn" data-act="muRenameItem" data-id="${id}">改名</button><button class="btn warn" data-act="muDelItem" data-id="${id}" aria-label="刪除">刪</button></div>`; }).join("")+`</div>` : `<p class="empty">清單是空的。把常用的 BGM 加進來，跑團時一鍵切換。</p>`;
   return h;
 }
 async function musicPanelClick(a, id){
@@ -3299,10 +3360,10 @@ function fogHidden(){ const vis=visibleCells(); if (fogPct.set===vis) return fog
 function updateHud(){
   const c=S.combat, cur=currentEntry(), bar=updateTurnBar(); let h="";
   if (!bar && (c.order||[]).length && cur){ const nm = entryHidden(cur)&&!S.isGM ? "？？？" : entryName(cur);
-    h=`<span class="tag"><span class="num">第 ${c.round||1} 輪</span>・輪到 ${esc(nm)}${isMineEntry(cur)?"（你）":""}</span>`; }
+    h=`<span class="tag"><span class="num">第 ${c.round||1} 輪</span><span>輪到 ${esc(nm)}${isMineEntry(cur)?"（你）":""}</span></span>`; }
   if (S.isGM && !$("#gate").classList.contains("open")) h+= !S.cfg.fog ? `<button class="fogchip off" data-fogchip="off">迷霧：關・玩家看得到全圖<span class="lg">・點這裡開啟</span></button>`
-    : S.preview ? `<button class="fogchip pv" data-fogchip="pv">👁 玩家視角中・點這裡回 GM 視角</button>`
-    : `<button class="fogchip on" data-fogchip="on">🌫 迷霧：開・${fogHidden()?`<span class="lg">藍色斜線區</span>玩家看不到<span class="lg">（</span><span class="sm"> </span>${fogPct.v}%<span class="lg">）</span>`:`<span class="lg">目前整張圖</span>玩家都看得到`}<span class="lg">・點這裡看玩家視角</span></button>`;
+    : S.preview ? `<button class="fogchip pv" data-fogchip="pv">玩家視角中・點這裡回 GM 視角</button>`
+    : `<button class="fogchip on" data-fogchip="on">迷霧：開・${fogHidden()?`<span class="lg">藍色斜線區</span>玩家看不到<span class="lg">（</span><span class="sm">&nbsp;</span>${fogPct.v}%<span class="lg">）</span>`:`<span class="lg">目前整張圖</span>玩家都看得到`}<span class="lg">・點這裡看玩家視角</span></button>`;
   if (h!==hudLast){ hudLast=h; $("#hud").innerHTML=h; }
 }
 $("#hud").addEventListener("click", e=>{ const b=e.target.closest("[data-fogchip]"); if (!b) return;
@@ -3863,7 +3924,7 @@ function fxCtToggle(ty){ const who=fxWho(), t=S.tokens[who]; if (!t||!canControl
   else { c.ct[ty]=true; let i=0; for (const x of CT_TRAITS_V()[ty]||[]) c.trt[uid()]={...x,src:ty,at:Date.now()+(i++)}; }
   if (!Object.keys(c.ct).length) delete c.ct; if (!Object.keys(c.trt).length) delete c.trt; patchCs(who,c); renderPanel(); }
 function fxTraitHtml(c,t){ const types=Object.keys(c.ct||{}).filter(k=>c.ct[k]), L=trList(c), sum=immSummary(t);
-  let h=`<h3>生物類型與特性</h3><div class="row fx-tight">${CTYPES_V().map(x=>`<button class="btn sm" data-act="fxCt" data-v="${x}" aria-pressed="${types.includes(x)}">${x}</button>`).join("")}</div>
+  let h=`<h3 data-en="TYPE">生物類型與特性</h3><div class="row fx-tight">${CTYPES_V().map(x=>`<button class="btn sm" data-act="fxCt" data-v="${x}" aria-pressed="${types.includes(x)}">${x}</button>`).join("")}</div>
     <p class="hint" style="margin-top:0">點選生物類型會把它的自帶特性加到下面，之後可以改文字、改免疫清單或刪掉；再點一次取消類型，會移除那個類型帶來的特性。可以同時選多個類型。</p>`;
   if (L.length) h+=`<div class="list">`+L.map(([id,x])=>{ const P=`cs:trt.${id}`, auto=[x.ff?"免疫措手不及":"",x.tch?"免疫接觸攻擊":"",x.called?"免疫部位攻擊":"",x.ex?(x.ex==="all"?"免疫所有加骰":"免疫 8、9 加骰"):"",nz(x.mh)?(nz(x.mh)>=99?"免疫多次攻擊減值":`免疫 ${nz(x.mh)} 點多次攻擊減值`):"",nz(x.hpX)>1?`生命 ×${nz(x.hpX)}`:"",x.hpW?"生命＋意志值":"",x.noA?"A 傷改為 L":"",x.natZero?"失去天生防禦":"",x.up?`受${x.up}傷害提升一級`:"",x.dbl?`受${x.dbl}傷害加倍`:""].filter(Boolean);
     return `<div class="item" style="display:block"><div class="row" style="margin:0"><input type="text" data-fx="${P}.n" value="${esc(x.n||"")}" maxlength="60" style="flex:1" aria-label="特性名稱">${x.src?`<span class="meta">${esc(x.src)}</span>`:""}<button class="btn sm warn" data-act="fxTrDel" data-id="${id}" aria-label="刪除特性">×</button></div>
@@ -3927,7 +3988,7 @@ function fxUseFields(P,o,c,kind){ const ctr=Object.entries(c.ctr||{}).filter(([,
   if (kind==="bf") h+=fxT("互斥群組（姿態）",`${P}.xg`,o.xg,{ph:"同群組只能開一個"});
   return h; }
 function fxCtrSheetHtml(c){
-  let h=`<h3>刻度與自訂變數</h3><p class="hint">刻度：會累積、消耗的點數，例如禪那、怒氣。變數：固定數字，例如稱號等級。名稱可以寫進任何公式（例如 <b>禪那</b>、<b>稱號等級*2</b>），另外 <b>消耗</b> 代表這次動作花掉的刻度數（例如 <b>2*消耗</b>）。</p><div class="list">`;
+  let h=`<h3 data-en="COUNTERS">刻度與自訂變數</h3><p class="hint">刻度：會累積、消耗的點數，例如禪那、怒氣。變數：固定數字，例如稱號等級。名稱可以寫進任何公式（例如 <b>禪那</b>、<b>稱號等級*2</b>），另外 <b>消耗</b> 代表這次動作花掉的刻度數（例如 <b>2*消耗</b>）。</p><div class="list">`;
   for (const [id,x] of Object.entries(c.ctr||{}).filter(([,x])=>x).sort((p,q)=>nz(p[1].at)-nz(q[1].at)))
     h+=`<div class="item" style="display:block"><div class="row" style="margin:0"><span class="meta">刻度</span><input type="text" data-fx="cs:ctr.${id}.n" value="${esc(x.n||"")}" maxlength="12" placeholder="名稱" style="flex:1" aria-label="刻度名稱"><button class="btn sm warn" data-act="fxCtrDel" data-id="${id}" aria-label="刪除刻度">×</button></div>
       <div class="fx-grid">${fxT("上限",`cs:ctr.${id}.max`,x.max,{ph:"例：3"})}${fxT("每次動作最多獲得",`cs:ctr.${id}.cap`,x.cap,{ph:"不限"})}${fxSel("哪些攻擊命中算數",`cs:ctr.${id}.on`,[["melee","近戰攻擊或含標籤的招式"],["tag","只有含標籤的招式"],["all","所有攻擊"]],x.on||"melee")}${fxT("標籤（特性關鍵字）",`cs:ctr.${id}.tag`,x.tag,{ph:"例：少林"})}</div>
@@ -4211,7 +4272,7 @@ function fxDoAttack(){
 }
 function fxAtkHtml(t,who){
   const c=csOf(t), ec=ecs(t), f=S.fx.f, opts=fxAtkOpts(c);
-  let h=`<h3>攻擊</h3><div class="fx-card">`;
+  let h=`<h3 data-en="ATTACK">攻擊</h3><div class="fx-card">`;
   if (!opts.length) return h+`<p class="hint">還沒有武器或攻擊方式。到「角色卡」新增。</p></div>`;
   const P0=fxPick(ec,f), M=P0.M||{}, mode=M.mode||"single";
   const tid=mode==="single"?fxTgtId(who):null, r=fxCalc(who,tid,f), k=r.k||WK[(P0.w||{}).k]||WK.melee, isMelee=(r.cat||(k.melee?"melee":""))==="melee";
@@ -4272,7 +4333,7 @@ function amSummary(M,c){ const E=mEffOf(M,c), mode=M.mode||"single";
   return [AM_MODE[mode]+(mode!=="single"&&nz(M.cnt)?` 最多 ${fm(M,"cnt")} 個`:"")+(mode==="area"?` ${SHP[M.shp||"circle"]} ${fm(M,"rad")} 米`:""), mode==="area"?`${SAVES[M.save||"refl"]}・${M.rs?"成功數就是傷害":M.adm!==""&&M.adm!=null?`傷害 ${fm(M,"adm")}`:"武器傷害"}${M.roll?"・擲攻擊檢定":""}${M.self?"・包含自己":""}`:"",
     (ACTS.find(x=>x[0]===(M.act||"st"))||[,""])[1]+"動作", nz(M.wp)?`意志 ${nz(M.wp)}`:"", nz(M.en)?`${poolNm(c,M.enP)} ${nz(M.en)}`:""].filter(Boolean).join("・")+(E.length?"｜"+E.map(e=>`${(AM_TG.find(x=>x[0]===e.tg)||[,e.tg])[1]} ${vTxt(e)}${e.tg==="dp"?`（${e.ty||"無名"}）`:""}${e.ct?`（只對${e.ct}）`:""}`).join("、"):""); }
 function fxAmSheetHtml(c){ const am=c.am||{}, wl=c.w||{}, ids=sortAt(am);
-  let h=`<h3>攻擊方式（招式）</h3><p class="hint">範圍、目標數、範圍傷害可以填公式，例如 <b>4*感知</b>。每個攻擊方式選一把武器，再決定用什麼屬性和技能檢定、是近戰／遠程／法術、單體／多目標／範圍，以及這招自己的加值。招式的 DP 加值會和身上的 BUFF 一起按型別計算（同型別取最高）。</p>`;
+  let h=`<h3 data-en="MOVES">攻擊方式（招式）</h3><p class="hint">範圍、目標數、範圍傷害可以填公式，例如 <b>4*感知</b>。每個攻擊方式選一把武器，再決定用什麼屬性和技能檢定、是近戰／遠程／法術、單體／多目標／範圍，以及這招自己的加值。招式的 DP 加值會和身上的 BUFF 一起按型別計算（同型別取最高）。</p>`;
   for (const id of ids){ const M=am[id], P=`am:${id}`, mode=M.mode||"single", E=Object.entries(M.eff||{}).filter(([,e])=>e).sort((p,q)=>nz(p[1].at)-nz(q[1].at));
     h+=`<div class="fx-card"><div class="row" style="margin:0 0 6px"><input type="text" data-fx="${P}.n" value="${esc(M.n||"")}" maxlength="20" placeholder="招式名稱" style="flex:1"><button class="btn sm warn" data-act="fxAmDel" data-id="${id}" aria-label="刪除攻擊方式">×</button></div>
     <div class="fx-grid">${fxSel("武器",`${P}.wid`,[["","（第一把武器）"],...sortAt(wl).map(i=>[i,wl[i].n||"未命名"])],M.wid||"")}${fxSel("類別",`${P}.cat`,Object.entries(AM_CAT),M.cat||"")}${fxSel("模式",`${P}.mode`,Object.entries(AM_MODE),mode)}
@@ -4441,10 +4502,10 @@ function parryChips(c,cb){
 }
 function fxActHtml(t,who){
   const c=ecs(t), d=derive(c), cb=cbOf(t), f=S.fx.f;
-  if (isVeh(t)){ const df=defOf(t,{}); return fxStatusCard(t,who)+fxVehActHtml(t,who)+`<h3>防禦</h3><div class="fx-card"><div class="row" style="margin:0"><span class="fx-big num">${df.total}</span><span class="meta">防禦</span><span class="meta" style="margin-left:auto">本輪受擊 ${hitsNow(t)} 次</span>${hitsNow(t)?`<button class="btn sm" data-act="fxHitsReset">歸零</button>`:""}</div><p class="hint">${esc(defTxt(df))}</p><div class="row fx-tight">${fxChip("fxFF","措手不及",cb.ff)}</div></div>`+fxCondHtml(t)+fxBuffActHtml(t,who)+fxAtkHtml(t,who); }
+  if (isVeh(t)){ const df=defOf(t,{}); return fxStatusCard(t,who)+fxVehActHtml(t,who)+`<h3 data-en="DEFENSE">防禦</h3><div class="fx-card"><div class="row" style="margin:0"><span class="fx-big num">${df.total}</span><span class="meta">防禦</span><span class="meta" style="margin-left:auto">本輪受擊 ${hitsNow(t)} 次</span>${hitsNow(t)?`<button class="btn sm" data-act="fxHitsReset">歸零</button>`:""}</div><p class="hint">${esc(defTxt(df))}</p><div class="row fx-tight">${fxChip("fxFF","措手不及",cb.ff)}</div></div>`+fxCondHtml(t)+fxBuffActHtml(t,who)+fxAtkHtml(t,who); }
   let h=fxStatusCard(t,who)+fxCtrActHtml(t);
   const def=defOf(t,{});
-  h+=`<h3>防禦</h3><div class="fx-card"><div class="row" style="margin:0"><span class="fx-big num">${def.total}</span><span class="meta">防禦${def.bs?`＋${def.bs} 防禦附加成功`:""}</span><span class="meta" style="margin-left:auto">本輪受擊 ${hitsNow(t)} 次</span>${hitsNow(t)?`<button class="btn sm" data-act="fxHitsReset">歸零</button>`:""}</div>
+  h+=`<h3 data-en="DEFENSE">防禦</h3><div class="fx-card"><div class="row" style="margin:0"><span class="fx-big num">${def.total}</span><span class="meta">防禦${def.bs?`＋${def.bs} 防禦附加成功`:""}</span><span class="meta" style="margin-left:auto">本輪受擊 ${hitsNow(t)} 次</span>${hitsNow(t)?`<button class="btn sm" data-act="fxHitsReset">歸零</button>`:""}</div>
     <p class="hint">${esc(defTxt(def))}${def.notes.length?"；"+esc(def.notes.join("、")):""}</p>
     <div class="row fx-tight">${fxChip("fxFull",`全力防禦（標準）`,cb.full)}${parryChips(c,cb)}${fxChip("fxFF","措手不及",cb.ff)}</div>
     <p class="hint">格擋是移動動作，持續到你下輪開始；全力防禦維持到你做出其他標準動作。被攻擊時每次都會依序扣格擋→閃避→基礎防禦。</p></div>`;
@@ -4455,13 +4516,13 @@ function fxActHtml(t,who){
   return h;
 }
 function fxCondHtml(t){ const cb=cbOf(t), conds=Object.entries(cb.conds||{}), cf=S.fx.cf;
-  let h=`<h3>不良狀態／效果</h3>`;
+  let h=`<h3 data-en="CONDITIONS">不良狀態／效果</h3>`;
   h+= conds.length ? `<div class="list">`+conds.map(([k,v])=>`<div class="item"><span class="nm">${esc(v.n)}${nz(v.p)?` <b class="num">${nz(v.p)}</b> 點`:""}</span><span class="meta">${nz(v.r)?`剩 ${nz(v.r)} 輪`:"持續"}</span><button class="btn sm" data-act="fxCondP" data-id="${k}" data-v="-1" aria-label="減少點數">−</button><button class="btn sm" data-act="fxCondP" data-id="${k}" data-v="1" aria-label="增加點數">＋</button><button class="btn sm warn" data-act="fxCondDel" data-id="${k}" aria-label="移除">×</button></div>`).join("")+`</div>` : `<p class="empty" style="padding:4px 0">沒有。</p>`;
   h+=`<div class="row"><input type="text" data-fx="cf:n" list="fxCondList" placeholder="狀態名稱" value="${esc(cf.n)}" maxlength="16" style="flex:1;min-width:90px"><datalist id="fxCondList">${COND_PRESET_V().map(n=>`<option value="${n}">`).join("")}</datalist><input type="number" data-fx="cf:p" placeholder="點數" value="${esc(cf.p)}" style="width:62px"><input type="number" data-fx="cf:r" placeholder="輪數" value="${esc(cf.r)}" style="width:62px"><button class="btn" data-act="fxCondAdd">加</button></div>
   <p class="hint">輪數會在該角色回合開始時自動減 1，到 0 自動移除；留空表示持續。同名點數不疊加，取高。</p>`;
   return h; }
 function fxGlHtml(t){ const c=ecs(t), d=derive(c), cb=cbOf(t);
-  let h=`<h3>基因鎖</h3><div class="fx-card">`;
+  let h=`<h3 data-en="GENE LOCK">基因鎖</h3><div class="fx-card">`;
   if (cb.gl) h+=`<div class="row" style="margin:0"><b>${cb.gl} 階開啟中</b><span class="meta">第 ${nz(cb.glR)} 輪／可維持 ${d.glDur} 輪</span><button class="btn sm warn" data-act="fxGlOff" style="margin-left:auto">解除</button></div><p class="hint">一階：所有檢定獲得 ${d.glBonus} 點完美加值（傳奇感知、傳奇智力取低）${d.glBonus?"，已自動算進攻擊 DP":""}。${cb.gl>1?"二階效果請對照規則書。":""}</p>`;
   else h+=`<p class="hint" style="margin-top:0">觸發條件：自己或重要的人生命極度危險，例如單次受到的 L 達生命上限一半以上，或受到任何 A。</p>`;
   h+=`<div class="row fx-tight"><button class="btn" data-act="fxGl" data-v="1">擲一階（D10＋${nz(c.gl1p)+legN(aV(c,"pre"))} ≥10）</button>${nz(c.gl1p)>=10?`<button class="btn" data-act="fxGl" data-v="2">擲二階（2D10＋${nz(c.gl2p)+legN(aV(c,"pre"))} ≥18）</button>`:""}</div></div>`;
@@ -4469,14 +4530,14 @@ function fxGlHtml(t){ const c=ecs(t), d=derive(c), cb=cbOf(t);
 function fxVehSheetHtml(t,who){ const V=csOf(t).veh||{};
   let h=`<div class="row fx-tight">${fxChk("這是載具（可以用來衝撞，受傷照載具規則）","cs:veh.on",V.on)}</div>`; if (!V.on) return h;
   const D=drvOf(t), ppl=Object.entries(S.tokens).filter(([id,x])=>id!==who&&x.cs&&!isVeh(x)&&(S.isGM||tokenSeen(x)));
-  h+=`<h3>載具</h3><div class="fx-grid">${fxSel("類型","cs:veh.tp",[["light","輕型載具"],["heavy","重型載具"],["mech","戰鬥機器人"]],V.tp||"light")}${fxN("結構值（生命）","cs:veh.hp",V.hp,{ph:"必填"})}${fxN("速度（米）","cs:veh.spd",V.spd)}${fxN("加速度（米）","cs:veh.acc",V.acc)}${fxN("閾值","cs:veh.thr",V.thr,{ph:"0"})}
+  h+=`<h3 data-en="VEHICLE">載具</h3><div class="fx-grid">${fxSel("類型","cs:veh.tp",[["light","輕型載具"],["heavy","重型載具"],["mech","戰鬥機器人"]],V.tp||"light")}${fxN("結構值（生命）","cs:veh.hp",V.hp,{ph:"必填"})}${fxN("速度（米）","cs:veh.spd",V.spd)}${fxN("加速度（米）","cs:veh.acc",V.acc)}${fxN("閾值","cs:veh.thr",V.thr,{ph:"0"})}
     ${fxSel("駕駛員","cs:veh.drv",[["","（無人駕駛）"],...ppl.map(([id,x])=>[id,x.name])],V.drv||"",{wide:1})}${D?fxSel("駕駛用的技能","cs:veh.sk",[["","自動找名稱含「駕駛」的技能"],...skList(ecs(D)).map(([k,n])=>[k,n])],V.sk||"",{wide:1}):""}</div>
     ${ppl.length?`<p class="hint" style="margin:4px 0 0">乘員（衝撞時受到載具傷害的一半，駕駛員自動算在內）：</p><div class="row fx-tight">${ppl.filter(([id])=>id!==V.drv).map(([id,x])=>fxChk(esc(x.name),`cs:veh.crew.${id}`,!!(V.crew||{})[id])).join("")}</div>`:""}
     <p class="hint">有駕駛員時，載具的攻擊和反射豁免用<b>駕駛員的技能</b>（反射＝機動＋駕駛＋傳奇機動×3）。載具免疫 B、受到的 A 改成 L，低於閾值的傷害無效，L 填滿結構值就摧毀；不擲強韌、意志豁免。</p>`;
   return h; }
 function fxVehActHtml(t,who){ if (!isVeh(t)) return ""; const V=csOf(t).veh||{}, cb=cbOf(t), cur=nz(cb.vs), D=drvOf(t), f=S.fx.f||{}, tid=S.fx.tgt&&S.tokens[S.fx.tgt]?S.fx.tgt:"", ds=drvSk(t);
   const targets=Object.entries(S.tokens).filter(([id,x])=>id!==who&&(S.isGM||tokenSeen(x))), crew=vehCrew(t).map(id=>S.tokens[id].name), drv=f.ramDrv!==false;
-  return `<h3>載具</h3><div class="fx-card"><div class="row" style="margin:0"><span class="fx-big num">${cur}</span><span class="meta">目前速度（米）${nz(V.spd)?`／最大 ${nz(V.spd)}`:""}${nz(V.acc)?`・加速度 ${nz(V.acc)}`:""}</span></div>
+  return `<h3 data-en="VEHICLE">載具</h3><div class="fx-card"><div class="row" style="margin:0"><span class="fx-big num">${cur}</span><span class="meta">目前速度（米）${nz(V.spd)?`／最大 ${nz(V.spd)}`:""}${nz(V.acc)?`・加速度 ${nz(V.acc)}`:""}</span></div>
     <div class="row fx-tight">${fxChip("fxVs","加速","","","up")}${fxChip("fxVs","減速","","","dn")}${fxChip("fxVs","停下","","","0")}</div>
     <p class="hint" style="margin-top:0">駕駛員：${D?`${esc(D.name)}${ds?`（${esc(ds[1])} ${ds[2]}）`:"（找不到駕駛技能，到「載具卡」選）"}`:"未設定，到「載具卡」選"}${crew.length?`；乘員：${esc(crew.join("、"))}`:""}</p>
     <p class="hint" style="margin:8px 0 2px"><b>衝撞／碾壓</b></p>
@@ -4506,34 +4567,34 @@ function fxRamDo(who){ const V=S.tokens[who], tid=S.fx.tgt, T=tid&&S.tokens[tid]
 function fxVehFullSheet(t,who){ const c=csOf(t), ec=ecs(t), d=derive(ec), def=defOf(t,{}), lg=k=>{ const n=legN(aV(ec,k)); return n?`（傳奇 ${n}）`:""; };
   let h=`<div class="fx-card" style="margin-top:0"><div class="row" style="margin:0"><b style="flex:1">載具卡</b>${isLib()?"":`<button class="btn sm" data-act="fxMgSaveLib" data-id="${who}">${t.libId?"更新到我的角色庫":"存到我的角色庫"}</button>`}</div><p class="hint" style="margin:4px 0 0">存到角色庫後，之後在任何房間都能到「管理」→「我的角色庫」直接${S.isGM?"新增":"召喚"}出來，不用重填。</p></div>`;
   h+=fxVehSheetHtml(t,who);
-  h+=`<h3>載具數值</h3><div class="fx-grid">${fxN("出力"+lg("str"),"cs:attr.str",aV(c,"str"))}${fxN("機動"+lg("dex"),"cs:attr.dex",aV(c,"dex"))}${fxN("裝甲值","cs:nat",c.nat)}${fxN("硬度","cs:hard",c.hard)}${fxN("體積","cs:size",nz(c.size)||5)}${fxN("其他防禦","cs:defO",c.defO)}${fxN("先攻 +","cs:initB",c.initB)}</div>`;
+  h+=`<h3 data-en="VEHICLE">載具數值</h3><div class="fx-grid">${fxN("出力"+lg("str"),"cs:attr.str",aV(c,"str"))}${fxN("機動"+lg("dex"),"cs:attr.dex",aV(c,"dex"))}${fxN("裝甲值","cs:nat",c.nat)}${fxN("硬度","cs:hard",c.hard)}${fxN("體積","cs:size",nz(c.size)||5)}${fxN("其他防禦","cs:defO",c.defO)}${fxN("先攻 +","cs:initB",c.initB)}</div>`;
   h+=`<div class="fx-card fx-stats"><span>結構值 <b>${d.hp}</b></span><span>防禦 <b>${def.total}</b></span><span>反射豁免 <b>${aV(ec,"dex")+drvSkV(t)+3*legN(aV(ec,"dex"))}</b></span><span>先攻 <b>${d.init}</b></span></div>`;
-  h+=`<h3>其他減傷</h3><div class="fx-grid">${fxN("傷害減免 DR","cs:dr",c.dr)}${fxN("能量抗力","cs:er",c.er)}${fxN("傷害抵消","cs:neg",c.neg)}${fxN("傷害忽略","cs:ign",c.ign)}</div><div class="row fx-tight">${fxChk("【防彈】","cs:bp",c.bp)}${fxChk("能量易傷（×2）","cs:vul",c.vul)}</div>`;
+  h+=`<h3 data-en="REDUCTION">其他減傷</h3><div class="fx-grid">${fxN("傷害減免 DR","cs:dr",c.dr)}${fxN("能量抗力","cs:er",c.er)}${fxN("傷害抵消","cs:neg",c.neg)}${fxN("傷害忽略","cs:ign",c.ign)}</div><div class="row fx-tight">${fxChk("【防彈】","cs:bp",c.bp)}${fxChk("能量易傷（×2）","cs:vul",c.vul)}</div>`;
   h+=fxWeapSheetHtml(c,"載具武器");
-  h+=`<h3>危險操作</h3><div class="row"><button class="btn" data-act="fxResetCb">修好並清除戰鬥狀態</button><button class="btn warn" data-act="fxDelCs">刪除載具卡</button></div>`;
+  h+=`<h3 data-en="DANGER">危險操作</h3><div class="row"><button class="btn" data-act="fxResetCb">修好並清除戰鬥狀態</button><button class="btn warn" data-act="fxDelCs">刪除載具卡</button></div>`;
   return h; }
 function fxSheetHtml(t,who){ if (isVeh(t)) return fxVehFullSheet(t,who);
   const c=csOf(t), d=derive(ecs(t)), wl=c.w||{}, wids=Object.keys(wl).sort((p,q)=>nz(wl[p].at)-nz(wl[q].at));
   const ec=ecs(t), lg=k=>{ const n=legN(aV(ec,k)), e=aV(ec,k)-aV(c,k); return (e?`（效果${e>0?"＋":"−"}${Math.abs(e)}）`:"")+(n?`（傳奇 ${n}）`:""); }, sb=k=>{ const n=skBS(sV(c,k)); return n?`（附加 ${n}）`:""; };
   const skx=Object.entries(c.skx||{}).filter(([,v])=>v), sk=S.fx.sk;
-  let h=fxVehSheetHtml(t,who)+`<h3>屬性</h3><div class="fx-grid">${ATTRS.map(([k,n])=>fxN(n+lg(k),`cs:attr.${k}`,aV(c,k))).join("")}</div>`;
-  h+=`<h3>技能</h3><div class="fx-grid">${skList(c).map(([k,n])=>fxN(n+sb(k),`cs:sk.${k}`,sV(c,k))).join("")}${fxN("體積","cs:size",nz(c.size)||5)}</div>
+  let h=fxVehSheetHtml(t,who)+`<h3 data-en="ATTRIBUTES">屬性</h3><div class="fx-grid">${ATTRS.map(([k,n])=>fxN(n+lg(k),`cs:attr.${k}`,aV(c,k))).join("")}</div>`;
+  h+=`<h3 data-en="SKILLS">技能</h3><div class="fx-grid">${skList(c).map(([k,n])=>fxN(n+sb(k),`cs:sk.${k}`,sV(c,k))).join("")}${fxN("體積","cs:size",nz(c.size)||5)}</div>
     ${skx.length?`<div class="row fx-tight">${skx.map(([k,v])=>`<span class="chip">${esc(v.n)}・${CAT_N[v.cat]||"生理系"} <button class="btn sm warn" data-act="fxSkDel" data-id="${esc(k)}" aria-label="刪除技能 ${esc(v.n)}" style="padding:0 6px">×</button></span>`).join("")}</div>`:""}
     <div class="row"><input type="text" data-fx="sk:n" value="${esc(sk.n)}" maxlength="12" placeholder="自訂技能名稱" style="flex:1;min-width:100px"><select data-fx="sk:cat">${Object.entries(CAT_N).map(([v,n])=>`<option value="${v}" ${sk.cat===v?"selected":""}>${n}</option>`).join("")}</select><button class="btn" data-act="fxSkAdd">新增技能</button></div>
     <p class="hint">技能為 0 時：生理系失去 1 個成功、心智系無法判定、互動系失去 2 個成功。自訂技能可以在武器的「使用技能」裡選。</p>`;
-  h+=`<h3>衍生數值</h3><div class="fx-card fx-stats">
+  h+=`<h3 data-en="DERIVED">衍生數值</h3><div class="fx-card fx-stats">
     <span>生命 <b>${d.hp}</b></span><span>意志值 <b>${d.wp}</b></span><span>先攻 <b>${d.init}</b></span><span>速度 <b>${d.speed}</b> 米</span>
     <span>基礎防禦 <b>${d.base}</b></span><span>閃避 <b>${d.dodge}</b></span><span>洞察 <b>${d.insight}</b></span><span>防禦附加 <b>${d.legBS+nz(c.dbsB)}</b></span>
     <span>${V3()?"意志豁免":"意志檢定"} <b>${d.will}</b></span><span>反射豁免 <b>${d.refl}</b></span><span>強韌豁免 <b>${d.fort}</b></span><span>敏感範圍 <b>${d.sense}</b> 米</span></div>`;
   h+=fxCtrSheetHtml(c)+fxTraitHtml(c,t);
-  h+=`<h3>防禦裝備</h3><div class="fx-grid">${fxN("盔甲防禦","cs:armor",c.armor)}${fxN("天生防禦","cs:nat",c.nat)}${fxN("偏斜防禦","cs:defl",c.defl)}${fxN("其他防禦","cs:defO",c.defO)}${fxN(V3()?"格擋時的盾牌防禦":"格擋武器體積","cs:shield",c.shield)}${fxN("格擋加值","cs:parryB",c.parryB)}${fxSel("格擋用技能","cs:parryS",[["","依格擋方式（肉搏／白刃）"],...skList(c).map(x=>[x[0],x[1]]),...ATTR2()],c.parryS||"")}${fxSel("第二格擋技能","cs:parryS2",[["","（不用）"],...skList(c).map(x=>[x[0],x[1]]),...ATTR2()],c.parryS2||"")}${fxN("其他防禦附加","cs:dbsB",c.dbsB)}${fxN("抵破甲","cs:apR",c.apR)+fxN("抵破魔","cs:pmR",c.pmR)}${fxN("無視高速","cs:hsR",c.hsR)}</div>
+  h+=`<h3 data-en="ARMOR">防禦裝備</h3><div class="fx-grid">${fxN("盔甲防禦","cs:armor",c.armor)}${fxN("天生防禦","cs:nat",c.nat)}${fxN("偏斜防禦","cs:defl",c.defl)}${fxN("其他防禦","cs:defO",c.defO)}${fxN(V3()?"格擋時的盾牌防禦":"格擋武器體積","cs:shield",c.shield)}${fxN("格擋加值","cs:parryB",c.parryB)}${fxSel("格擋用技能","cs:parryS",[["","依格擋方式（肉搏／白刃）"],...skList(c).map(x=>[x[0],x[1]]),...ATTR2()],c.parryS||"")}${fxSel("第二格擋技能","cs:parryS2",[["","（不用）"],...skList(c).map(x=>[x[0],x[1]]),...ATTR2()],c.parryS2||"")}${fxN("其他防禦附加","cs:dbsB",c.dbsB)}${fxN("抵破甲","cs:apR",c.apR)+fxN("抵破魔","cs:pmR",c.pmR)}${fxN("無視高速","cs:hsR",c.hsR)}</div>
     <p class="hint">${V3()?"「格擋時的盾牌防禦」填有【格擋】特性的盾牌寫的「盾牌防禦」（3.26 不看體積），格擋時才加上；白刃技能的格擋防禦會自動算。":"「格擋武器體積」只填有【格擋】特性的武器或盾，格擋時才加上。"}設了格擋用技能，戰鬥面板的格擋按鈕會改成「技能名＋格擋」；再設第二格擋技能就會有兩顆可選。</p>`;
-  h+=`<h3>恢復與重骰</h3><div class="fx-grid">${fxN("快速醫療","cs:fh",c.fh)}${fxN("再生","cs:rg",c.rg)}${fxN("意志力用法加值 +","cs:wpU",c.wpU)}${fxN("每回合可重骰次數","cs:rrN",c.rrN)}${fxSel("可重骰的攻擊","cs:rrC",[["","所有攻擊"],["melee","近戰"],["ranged","遠程"],["spell","法術"]],c.rrC||"")}</div>
+  h+=`<h3 data-en="RECOVERY">恢復與重骰</h3><div class="fx-grid">${fxN("快速醫療","cs:fh",c.fh)}${fxN("再生","cs:rg",c.rg)}${fxN("意志力用法加值 +","cs:wpU",c.wpU)}${fxN("每回合可重骰次數","cs:rrN",c.rrN)}${fxSel("可重骰的攻擊","cs:rrC",[["","所有攻擊"],["melee","近戰"],["ranged","遠程"],["spell","法術"]],c.rrC||"")}</div>
     ${nz(c.fh)>0||nz(c.rg)>0?`<p class="hint" style="margin:4px 0 0">角色卡上快速醫療／再生的恢復方式與代價：</p>`+fxHealCostFields(n=>"cs:"+n,c,c):""}
     <p class="hint">回合開始時自動恢復。每個來源分開算（不疊加但共同生效）：每點恢復 1 點 B 或 L（先 L 後 B），A 照來源設定。再生的算法和快速醫療相同（2.35 規則）。技能給的快速醫療（效果選「快速醫療」）在技能卡上可以設自己的代價，例如每恢復 1L 累積 1 點劇痛、或累積侵蝕率刻度；扣能量或意志時，不夠就停。重骰：攻擊後結果下面會出現「重骰」按鈕。</p>`;
-  h+=`<h3>減傷（依結算順序）</h3><div class="fx-grid">${fxN("傷害忽略","cs:ign",c.ign)}${fxN("硬度","cs:hard",c.hard)}${fxN("物理吸收","cs:absP",c.absP)}${fxN("全傷害吸收","cs:absA",c.absA)}${fxN("傷害減免 DR","cs:dr",c.dr)}${fxN("能量抗力","cs:er",c.er)}${fxN("傷害抵消","cs:neg",c.neg)}${fxN("能量易傷 +X","cs:vulX",c.vulX)}</div>
+  h+=`<h3 data-en="REDUCTION">減傷（依結算順序）</h3><div class="fx-grid">${fxN("傷害忽略","cs:ign",c.ign)}${fxN("硬度","cs:hard",c.hard)}${fxN("物理吸收","cs:absP",c.absP)}${fxN("全傷害吸收","cs:absA",c.absA)}${fxN("傷害減免 DR","cs:dr",c.dr)}${fxN("能量抗力","cs:er",c.er)}${fxN("傷害抵消","cs:neg",c.neg)}${fxN("能量易傷 +X","cs:vulX",c.vulX)}</div>
     <div class="row fx-tight">${fxChk("【防彈】","cs:bp",c.bp)}${fxChk("能量易傷（×2）","cs:vul",c.vul)}</div>`;
-  h+=`<h3>其他修正與資源</h3><div class="fx-grid">${fxN("生命 +","cs:hpB",c.hpB)}${fxN("意志值 +","cs:wpB",c.wpB)}${fxN("先攻 +","cs:initB",c.initB)}${fxN("速度 +","cs:spdB",c.spdB)}${fxN("基礎防禦 +","cs:baseB",c.baseB)}${fxN("閃避 +","cs:dodgeB",c.dodgeB)}${fxN("洞察 +","cs:insB",c.insB)}${fxN("反射豁免 +","cs:reflB",c.reflB)}${fxN("強韌豁免 +","cs:fortB",c.fortB)}
+  h+=`<h3 data-en="RESOURCES">其他修正與資源</h3><div class="fx-grid">${fxN("生命 +","cs:hpB",c.hpB)}${fxN("意志值 +","cs:wpB",c.wpB)}${fxN("先攻 +","cs:initB",c.initB)}${fxN("速度 +","cs:spdB",c.spdB)}${fxN("基礎防禦 +","cs:baseB",c.baseB)}${fxN("閃避 +","cs:dodgeB",c.dodgeB)}${fxN("洞察 +","cs:insB",c.insB)}${fxN("反射豁免 +","cs:reflB",c.reflB)}${fxN("強韌豁免 +","cs:fortB",c.fortB)}
     <label><span>能量池名稱</span><input type="text" data-fx="cs:enName" value="${esc(c.enName||"")}" maxlength="10" placeholder="能量池"></label>${fxN("能量池上限","cs:enMax",c.enMax)}${V3()?"":fxN("基因鎖一階熟練","cs:gl1p",c.gl1p)+fxN("基因鎖二階熟練","cs:gl2p",c.gl2p)}</div>
     ${POOLS(c).map(([pid,pl])=>`<div class="fx-grid"><label><span>能量池名稱</span><input type="text" data-fx="cs:pools.${pid}.n" value="${esc(pl.n||"")}" maxlength="10" placeholder="能量池"></label>${fxN("上限",`cs:pools.${pid}.max`,pl.max)}<label><span>&nbsp;</span><button class="btn sm" data-act="fxPoolDel" data-id="${pid}">刪除這個能量池</button></label></div>`).join("")}
     <div class="row fx-tight"><button class="btn sm" data-act="fxPoolAdd">＋ 新增能量池</button><span class="hint">技能和攻擊方式可以選要扣哪一個能量池。</span></div>`;
@@ -4541,7 +4602,7 @@ function fxSheetHtml(t,who){ if (isVeh(t)) return fxVehFullSheet(t,who);
   h+=fxAmSheetHtml(c);
   h+=fxBuffSheetHtml(c);
   h+=`
-    <h3>危險操作</h3><div class="row"><button class="btn" data-act="fxResetCb">清除傷勢與戰鬥狀態</button><button class="btn warn" data-act="fxDelCs">刪除角色卡</button></div>`;
+    <h3 data-en="DANGER">危險操作</h3><div class="row"><button class="btn" data-act="fxResetCb">清除傷勢與戰鬥狀態</button><button class="btn warn" data-act="fxDelCs">刪除角色卡</button></div>`;
   return h; }
 function fxWeapSheetHtml(c,title){ const wl=c.w||{}, wids=Object.keys(wl).sort((p,q)=>nz(wl[p].at)-nz(wl[q].at)); let h="";
   h+=`<h3>${title||"武器與攻擊方式"}</h3>`;
@@ -4561,21 +4622,21 @@ function fxWHint(c,w){ const k=WK[w.k]||WK.melee, dmg=nz(w.dmg), ak=w.a||k.a, a=
   const rngS=k.mul?`最遠 ${k.mul==="str"?"力量":k.mul}× 射程單位，每多一個射程單位 −2DP。`:"";
   return esc(`DP＝${a}＋${s}＋${k.spell?"威力":"武器"}${dmg}；上限＝${capF}${(w.k==="brawl"||w.k==="melee"||w.k==="throwH")&&legN(aV(c,"str"))?"＋傳奇力量加成":""}。${rngS}`); }
 function fxDiceHtml(t){ const f=S.fx.f, c=t?ecs(t):{}, d=t&&t.cs?derive(c):null;
-  let h=`<h3>擲骰</h3><div class="fx-card"><div class="fx-grid">${t&&t.cs?fxSel("屬性","f:ra",[["","（不用）"],...ATTRS],f.ra||"")+fxSel("技能","f:rs",[["","（不用）"],...skList(c).map(x=>[x[0],x[1]]),...ATTR2()],f.rs||""):""}${fxN(t&&t.cs?"額外 DP":"DP","f:rdp",f.rdp??"",{ph:t&&t.cs?"±":"骰數"})}${fxN("附加成功","f:rbs",f.rbs??"",{ph:"0"})}${fxSel("加骰","f:rex",[[10,"10 加骰"],[9,"9 加骰"],[8,"8 加骰"]],f.rex||10)}</div>
+  let h=`<h3 data-en="DICE">擲骰</h3><div class="fx-card"><div class="fx-grid">${t&&t.cs?fxSel("屬性","f:ra",[["","（不用）"],...ATTRS],f.ra||"")+fxSel("技能","f:rs",[["","（不用）"],...skList(c).map(x=>[x[0],x[1]]),...ATTR2()],f.rs||""):""}${fxN(t&&t.cs?"額外 DP":"DP","f:rdp",f.rdp??"",{ph:t&&t.cs?"±":"骰數"})}${fxN("附加成功","f:rbs",f.rbs??"",{ph:"0"})}${fxSel("加骰","f:rex",[[10,"10 加骰"],[9,"9 加骰"],[8,"8 加骰"]],f.rex||10)}</div>
     <div class="row fx-tight">${t?fxChk(`花 1 意志 +${wpUse(t)}DP`,"f:rwp",f.rwp):""}<input type="text" data-fx="f:rlabel" placeholder="說明（例如：察覺）" value="${esc(f.rlabel||"")}" maxlength="20" style="flex:1"><button class="btn primary" data-act="fxRoll">擲</button></div>
     <p class="hint">8、9、10 為成功，達加骰門檻再擲一次。DP 為 0 以下時改擲機運骰：只有 10 算成功，擲出 1 是大失敗。附加成功只在至少 1 個成功時加上。</p></div>`;
   if (d) h+=`<h3>快速檢定（${esc(t.name)}）</h3><div class="row">${[["will","意志檢定",d.will],["refl","反射豁免",d.refl],["fort","強韌豁免",d.fort],["init","先攻 1D10＋"+d.init,null]].map(([k,n,v])=>`<button class="btn" data-act="fxRollPre" data-v="${k}">${esc(n)}${v!=null?` ${v}`:""}</button>`).join("")}</div>`;
   const L=S.fx.lastRoll; if (L) h+=`<div class="fx-card"><div class="row" style="margin:0"><b>${esc(L.label)}</b><span class="fx-big num" style="margin-left:auto">${L.total}</span><span class="meta">${L.init?"":"成功"}</span></div><div class="dice">${L.init?L.txt:diceHtml(L.roll)}</div>${L.crit?`<p class="err">大失敗！</p>`:""}</div>`;
   return h; }
 function fxLogHtml(){
-  let h=`<div class="row fx-tight"><span class="chip">規則版本 ${RVER()}</span>${S.isGM?`<label class="switch">切換 <select data-fx="rv:ver"><option value="2.35" ${V3()?"":"selected"}>2.35</option><option value="3.26" ${V3()?"selected":""}>3.26</option></select></label>`:""}</div>${S.isGM?`<div class="row">${fxChk("公開敵人數值給玩家","cfg:fxReveal",S.cfg.fxReveal)}${fxChk("傷勢減值（可選規則）","cfg:fxWound",S.cfg.fxWound)}${fxChk("戰棋模式（宣告後等目標與連鎖回應）","cfg:fxTac",S.cfg.fxTac)}</div>`:""}<h3>戰鬥紀錄</h3>`;
+  let h=`<div class="row fx-tight"><span class="chip">規則版本 ${RVER()}</span>${S.isGM?`<label class="switch">切換 <select data-fx="rv:ver"><option value="2.35" ${V3()?"":"selected"}>2.35</option><option value="3.26" ${V3()?"selected":""}>3.26</option></select></label>`:""}</div>${S.isGM?`<div class="row">${fxChk("公開敵人數值給玩家","cfg:fxReveal",S.cfg.fxReveal)}${fxChk("傷勢減值（可選規則）","cfg:fxWound",S.cfg.fxWound)}${fxChk("戰棋模式（宣告後等目標與連鎖回應）","cfg:fxTac",S.cfg.fxTac)}</div>`:""}<h3 data-en="LOG">戰鬥紀錄</h3>`;
   if (!S.clog.length) return h+`<p class="empty">還沒有紀錄。</p>`;
   h+=`<div class="list fx-log">`+S.clog.slice(0,80).map(e=>`<div class="item"><span class="meta">${new Date(e.at).toLocaleTimeString("zh-TW",{hour:"2-digit",minute:"2-digit"})}・${esc(e.by)}</span><div style="white-space:pre-line">${esc(S.isGM&&e.g?e.g:e.t)}</div>${e.d?`<details><summary class="hint">詳細</summary><div class="hint">${esc(S.isGM&&e.dg?e.dg:e.d)}</div></details>`:""}</div>`).join("")+`</div>`;
   if (S.isGM) h+=`<div class="row"><button class="btn warn" data-act="fxLogClear">清空紀錄</button></div>`;
   return h; }
 function fxInitButtons(){
   const order=S.combat.order||[]; if (!order.length) return "";
-  if (S.isGM) return `<div class="row"><button class="btn gm" data-act="fxInitAll">依角色卡擲先攻並排序</button><button class="btn" data-act="fxSurprise">突襲輪：全員措手不及</button></div><p class="hint">同先攻時沉著高者先，再比敏捷。沒有角色卡的棋子請手動填先攻。措手不及會在該角色回合開始時解除。</p>`;
+  if (S.isGM) return `<div class="row"><button class="btn" data-act="fxInitAll">依角色卡擲先攻並排序</button><button class="btn" data-act="fxSurprise">突襲輪：全員措手不及</button></div><p class="hint">同先攻時沉著高者先，再比敏捷。沒有角色卡的棋子請手動填先攻。措手不及會在該角色回合開始時解除。</p>`;
   return order.some(e=>isMineEntry(e)&&entryTok(e)&&entryTok(e).cs) ? `<div class="row"><button class="btn primary" data-act="fxInitMine">擲我的先攻</button></div>` : "";
 }
 
@@ -4588,7 +4649,7 @@ function buffSummary(b,c){ const E=Object.values(b.eff||{}).filter(Boolean);
   return [BTG[b.tg||"self"]+(nz(b.cnt)?` ${fm(b,"cnt")} 個`:""), b.tg!=="self"?(nz(b.rng)?`射程 ${fm(b,"rng")} 米`:"射程不限"):"", nz(b.rad)?`${SHP[b.shp||"circle"]} ${fm(b,"rad")} 米`:"", nz(b.dur)?`${fm(b,"dur")} 輪`:"直到解除", (ACTS.find(x=>x[0]===(b.act||"st"))||[,""])[1]+"動作", nz(b.wp)?`意志 ${nz(b.wp)}`:"", nz(b.en)?`${c.enName||"能量"} ${nz(b.en)}`:"", b.sv&&b.sv!=="none"?`${b.sv==="attr"?`${attrName(b.sva||"sta")}＋${b.sva2?(b.sva2.startsWith("a:")?attrName(b.sva2.slice(2)):skName(b.sva2.slice(2),c||{})):"求生"}`:SV2[b.sv]}${b.svm==="dc"?` DC ${fm(b,"dc")}`:b.svm==="opp"?`對抗施放者 ${b.od||"?"}`:"（每成功抵 1）"}${b.cc&&c&&(c.ctr||{})[b.cc]?`・消耗${c.ctr[b.cc].n} ${b.ccn||"全部"}`:""}${nz(b.cd)?`・冷卻 ${b.cd} 輪`:""}`:"", b.zon?"持續區域":""].filter(Boolean).join("・")+"｜"+([...E.map(e=>effTxt(c,e)), b.bc?`${b.bc}${nz(b.bcp)?` ${fm(b,"bcp")} 點`:""}${nz(b.bcr)?`（${fm(b,"bcr")} 輪）`:""}`:"", b.zon?zoneSummary(zoneFrom(b,"buff"),c).replace(/^在區域內：[^；]*；?/,""):""].filter(Boolean).join("、")||"尚無效果"); }
 function fxBuffSheetHtml(c){
   const bl=c.bf||{}, ids=Object.keys(bl).filter(i=>bl[i]).sort((p,q)=>nz(bl[p].at)-nz(bl[q].at)), TL=tgList(c);
-  let h=`<h3>BUFF／輔助技能</h3><p class="hint">數量、射程、範圍、輪數、傷害欄位可以填公式，例如 <b>4*感知</b>、<b>2*決心+3</b>、<b>傳奇智力*5</b>、<b>神秘學</b>、<b>min(失去生命,3)</b>（失去生命＝目前受的 B＋L＋A 格數；min／max 取小／取大）（用施放當下的數值，含 BUFF）。設定一次後，在「行動」頁按「施放」選目標即可。加值會依型別自動計算：同型別只取最高（同來源可疊加），完美、表演、基礎防禦、閃避、體積可疊加；器械、速度、環境、閃避的減值可疊加。同名效果在同一目標身上只生效一個，高階覆蓋低階、同階新的覆蓋舊的。</p>`;
+  let h=`<h3 data-en="BUFFS">BUFF／輔助技能</h3><p class="hint">數量、射程、範圍、輪數、傷害欄位可以填公式，例如 <b>4*感知</b>、<b>2*決心+3</b>、<b>傳奇智力*5</b>、<b>神秘學</b>、<b>min(失去生命,3)</b>（失去生命＝目前受的 B＋L＋A 格數；min／max 取小／取大）（用施放當下的數值，含 BUFF）。設定一次後，在「行動」頁按「施放」選目標即可。加值會依型別自動計算：同型別只取最高（同來源可疊加），完美、表演、基礎防禦、閃避、體積可疊加；器械、速度、環境、閃避的減值可疊加。同名效果在同一目標身上只生效一個，高階覆蓋低階、同階新的覆蓋舊的。</p>`;
   for (const id of ids){ const b=bl[id], P=`bf:${id}`, E=Object.entries(b.eff||{}).filter(([,e])=>e).sort((p,q)=>nz(p[1].at)-nz(q[1].at));
     h+=`<div class="fx-card"><div class="row" style="margin:0 0 6px"><input type="text" data-fx="${P}.n" value="${esc(b.n||"")}" maxlength="20" placeholder="技能名稱" style="flex:1"><button class="btn sm warn" data-act="fxBDel" data-id="${id}" aria-label="刪除技能">×</button></div>
     <div class="fx-grid">${fxSel("等級",`${P}.tier`,TIERS.map(x=>[x,x||"無"]),b.tier||"")}${fxSel("目標",`${P}.tg`,Object.entries(BTG),b.tg||"self")}${fxT("目標數量",`${P}.cnt`,b.cnt,{ph:"不限"})}
@@ -4615,7 +4676,7 @@ function fxBuffSheetHtml(c){
   return h+`<div class="row"><button class="btn" data-act="fxBAdd">新增 BUFF／技能</button></div>`; }
 function fxBuffActHtml(t,who){
   const c=csOf(t), ec=ecs(t), bl=Object.fromEntries(Object.entries(c.bf||{}).map(([k,v])=>[k,resolveDef(v,ec)])), all=Object.keys(bl).filter(i=>bl[i]).sort((p,q)=>nz(bl[p].at)-nz(bl[q].at)), ids=all.filter(i=>bMode(bl[i])==="cast"), togs=all.filter(i=>bMode(bl[i])==="toggle"), nxs=all.filter(i=>bMode(bl[i])==="next"), gds=all.filter(i=>bMode(bl[i])==="guard"), tg=cbOf(t).tog||{};
-  let h=`<h3>BUFF／技能</h3>`;
+  let h=`<h3 data-en="BUFFS">BUFF／技能</h3>`;
   if (togs.length) h+=`<div class="row fx-tight">${togs.map(i=>fxChip("fxTog",esc(bl[i].n||"未命名")+(tg[i]?" ✓":""),!!tg[i],i)).join("")}</div><p class="hint" style="margin-top:0">開關型能力：點一下開啟、再點一下關閉，加值會自動算進去。</p>`;
   if (nxs.length) h+=`<div class="row fx-tight">${nxs.map(i=>fxChip("fxTog",esc(bl[i].n||"未命名")+(tg[i]?" ✓ 準備好":""),!!tg[i],i)).join("")}</div><p class="hint" style="margin-top:0">附加型能力：點一下先付消耗、準備好，下一次符合的攻擊會自動附加，用完就消失。再點一下可以取消（不退還消耗）。</p>`;
   if (gds.length) h+=`<div class="row fx-tight">${gds.map(i=>fxChip("fxTog",esc(bl[i].n||"未命名")+(tg[i]?" ✓ 全力防禦中":""),!!tg[i],i)).join("")}</div><p class="hint" style="margin-top:0">被攻擊時使用：點一下付消耗，下一次受到的攻擊以全力防禦計算，結算完自動解除。開了戰棋模式時，被宣告攻擊後也可以在連鎖回應裡選它。</p>`;
@@ -4851,9 +4912,9 @@ function openCharProfile(initId){
       m.innerHTML=`<div class="gate-card char-card">
         <div class="char-head"><h2 style="margin:0;flex:1">角色資料</h2><button class="close" data-cp="close" aria-label="關閉">×</button></div>
         <p class="hint">你目前還沒有控制任何角色。認領新角色，或用取回碼拿回原本的角色！</p>
-        <h3>可認領的新角色</h3>
+        <h3 data-en="OPEN">可認領的新角色</h3>
         ${open.length?`<div class="list">${open.map(([id,x])=>`<div class="item">${tokDot(x)}<span class="nm">${esc(x.name)}</span><button class="btn gm" data-cp="claim" data-id="${id}">認領並填寫資料</button></div>`).join("")}</div>`:`<p class="empty">目前沒有開放認領的角色，請先請 GM 開放棋子。</p>`}
-        ${rec.length?`<h3>換裝置了？取回我之前的角色</h3><div class="list">${rec.map(([id,x])=>`<div class="item">${tokDot(x)}<span class="nm">${esc(x.name)}</span><span class="meta">${esc(nameOf(x.ownerId))}</span><button class="btn primary" data-cp="reclaim" data-id="${id}">輸入取回碼</button></div>`).join("")}</div>`:""}
+        ${rec.length?`<h3 data-en="RECOVER">換裝置了？取回我之前的角色</h3><div class="list">${rec.map(([id,x])=>`<div class="item">${tokDot(x)}<span class="nm">${esc(x.name)}</span><span class="meta">${esc(nameOf(x.ownerId))}</span><button class="btn primary" data-cp="reclaim" data-id="${id}">輸入取回碼</button></div>`).join("")}</div>`:""}
         <div class="row" style="justify-content:flex-end;margin-top:14px"><button class="btn" data-cp="close">關閉</button></div>
       </div>`;
       m.classList.add("open"); return;
@@ -4874,15 +4935,15 @@ function openCharProfile(initId){
       const lg=k=>{ const n=legN(aV(ec,k)); return n?`（傳奇 ${n}）`:""; };
       const sb=k=>{ const n=skBS(sV(c,k)); return n?`（+${n}）`:""; };
       const skx=Object.entries(c.skx||{}).filter(([,v])=>v);
-      body=`<h3>九大屬性</h3><div class="fx-grid">${ATTRS.map(([k,n])=>fxN(n+lg(k),`attr.${k}`,aV(c,k))).join("")}</div>
-      <h3>技能與體積</h3><div class="fx-grid">${skList(c).map(([k,n])=>fxN(n+sb(k),`sk.${k}`,sV(c,k))).join("")}${fxN("體積","size",nz(c.size)||5)}</div>
+      body=`<h3 data-en="ATTRIBUTES">九大屬性</h3><div class="fx-grid">${ATTRS.map(([k,n])=>fxN(n+lg(k),`attr.${k}`,aV(c,k))).join("")}</div>
+      <h3 data-en="SKILLS">技能與體積</h3><div class="fx-grid">${skList(c).map(([k,n])=>fxN(n+sb(k),`sk.${k}`,sV(c,k))).join("")}${fxN("體積","size",nz(c.size)||5)}</div>
       ${skx.length?`<div class="row fx-tight">${skx.map(([k,v])=>`<span class="chip">${esc(v.n)}・${CAT_N[v.cat]||"生理系"} <button class="btn sm warn" data-cp="skDel" data-id="${esc(k)}" style="padding:0 6px">×</button></span>`).join("")}</div>`:""}
       <div class="row"><input type="text" id="cpSkN" maxlength="12" placeholder="自訂技能名稱" style="flex:1;min-width:100px"><select id="cpSkCat">${Object.entries(CAT_N).map(([v,n])=>`<option value="${v}">${n}</option>`).join("")}</select><button class="btn" data-cp="skAdd">新增技能</button></div>`;
     } else {
       const wl=c.w||{}, wids=Object.keys(wl).sort((p,q)=>nz(wl[p].at)-nz(wl[q].at));
-      body=`<h3>防禦裝備與資源</h3><div class="fx-grid">${fxN("盔甲防禦","armor",c.armor)}${fxN("天生防禦","nat",c.nat)}${fxN("偏斜防禦","defl",c.defl)}${fxN(V3()?"格擋時的盾牌防禦":"格擋武器體積","shield",c.shield)}${fxSel("格擋用技能","parryS",[["","依格擋方式（肉搏／白刃）"],...skList(c).map(x=>[x[0],x[1]]),...ATTR2()],c.parryS||"")}${fxSel("第二格擋技能","parryS2",[["","（不用）"],...skList(c).map(x=>[x[0],x[1]]),...ATTR2()],c.parryS2||"")}${fxN("生命 +","hpB",c.hpB)}${fxN("意志 +","wpB",c.wpB)}
+      body=`<h3 data-en="ARMOR">防禦裝備與資源</h3><div class="fx-grid">${fxN("盔甲防禦","armor",c.armor)}${fxN("天生防禦","nat",c.nat)}${fxN("偏斜防禦","defl",c.defl)}${fxN(V3()?"格擋時的盾牌防禦":"格擋武器體積","shield",c.shield)}${fxSel("格擋用技能","parryS",[["","依格擋方式（肉搏／白刃）"],...skList(c).map(x=>[x[0],x[1]]),...ATTR2()],c.parryS||"")}${fxSel("第二格擋技能","parryS2",[["","（不用）"],...skList(c).map(x=>[x[0],x[1]]),...ATTR2()],c.parryS2||"")}${fxN("生命 +","hpB",c.hpB)}${fxN("意志 +","wpB",c.wpB)}
         <label><span>能量池名稱</span><input type="text" data-fx="enName" value="${esc(c.enName||"")}" maxlength="10" placeholder="能量池"></label>${fxN("能量上限","enMax",c.enMax)}${fxN("傷害減免 DR","dr",c.dr)}${fxN("抵破甲","apR",c.apR)+fxN("抵破魔","pmR",c.pmR)}${fxN("快速醫療","fh",c.fh)}${fxN("再生","rg",c.rg)}</div>
-      <h3>武器與攻擊方式</h3>`;
+      <h3 data-en="WEAPONS">武器與攻擊方式</h3>`;
       for (const wid of wids){ const w=wl[wid], k=WK[w.k]||WK.melee;
         body+=`<div class="fx-card"><div class="row" style="margin:0 0 6px"><input type="text" data-fx="w.${wid}.n" value="${esc(w.n||"")}" maxlength="20" placeholder="武器名稱" style="flex:1"><button class="btn sm warn" data-cp="wDel" data-id="${wid}" aria-label="刪除武器">×</button></div>
         <div class="fx-grid">${fxSel("類型",`w.${wid}.k`,Object.entries(WK).map(([v,o])=>[v,o.n]),w.k||"melee")}${fxSel("檢定屬性",`w.${wid}.a`,[["",`預設（${attrName(k.a)}）`],...ATTRS],w.a||"")}${fxSel("使用技能",`w.${wid}.s`,[["",`預設（${skName(k.s,c)}）`],...skList(c).map(x=>[x[0],x[1]]),...ATTR2()],w.s||"")}${fxN(k.spell?"威力值":"武器傷害",`w.${wid}.dmg`,w.dmg)}${fxSel("傷害級別",`w.${wid}.g`,Object.entries(GRADE),w.g||"l")}${fxN("高速",`w.${wid}.hs`,w.hs)}${fxN("破甲",`w.${wid}.ap`,w.ap)+fxN("破魔",`w.${wid}.pm`,w.pm)}${k.melee||k.spell?"":fxN("射程（米）",`w.${wid}.rng`,w.rng)}</div></div>`;
@@ -4997,24 +5058,24 @@ function bandCellsTxt(r){ if (r.b===0) return "相鄰格"; if (r.b>=3) return r.
 function bandToMapLog(){ const G=bandGroups(); if (!G.length) return "";
   return "距離帶換算（每格 2 米）：\n"+G.map(([gid,g])=>`${g.n||"敵群"}：`+bandPCs().map(([id,t])=>`${t.name} ${bandCellsTxt(bandRec(id,gid))}`).join("、")).join("\n"); }
 function bandModeRow(){
-  return `<div class="row fx-tight"><span class="chip">${BANDON()?"簡易規則（距離帶）":"戰術地圖"}</span>${S.isGM?`<button class="btn sm gm" data-act="fxCmode">切換為${BANDON()?"戰術地圖":"簡易規則"}</button>`:""}</div>`; }
+  return `<div class="row fx-tight"><span class="chip">${BANDON()?"簡易規則（距離帶）":"戰術地圖"}</span>${S.isGM?`<button class="btn sm" data-act="fxCmode">切換為${BANDON()?"戰術地圖":"簡易規則"}</button>`:""}</div>`; }
 function bandAreaHtml(){ return BANDON()?`<p class="hint">簡易規則範圍：半徑未滿 5 米＝同一帶聚在一起的 1～3 個；5～20 米＝同一帶的一整群；20～100 米＝該帶全部；100 米以上＝該帶全部，並可能波及相鄰的帶（包括隊友）。</p>`:""; }
 function bandPanelHtml(){
   const G=bandGroups(), pcs=bandPCs(), can=id=>S.isGM||canControl(S.tokens[id]), bm=S.fx.bandM||{};
-  let h=`<h3>敵群</h3>`;
+  let h=`<h3 data-en="GROUPS">敵群</h3>`;
   if (S.isGM){
     h+=`<div class="list">`+G.map(([gid,g])=>`<div class="item"><input type="text" data-fx="bg:${gid}" value="${esc(g.n||"")}" maxlength="16" style="flex:1" aria-label="敵群名稱"><label class="switch">剩 <input type="number" inputmode="numeric" data-fx="bgc:${gid}" value="${g.cnt??""}" placeholder="${bandMembers(gid).length}" style="width:56px"></label><button class="btn sm warn" data-act="fxBandGDel" data-v="${gid}">刪除</button></div>`).join("")+`</div>`;
     if (G.length<3) h+=`<div class="row"><button class="btn" data-act="fxBandGAdd">新增敵群</button><span class="hint">最多 3 群，超過請合併。</span></div>`;
     if (G.length){ h+=`<details${G.length&&!Object.keys(bandD().m||{}).length?" open":""}><summary class="hint">指定哪些棋子屬於敵群（沒指定的視為角色）</summary><div class="list">`+Object.entries(S.tokens).map(([id,t])=>`<div class="item"><span class="nm">${esc(t.name)}</span><select data-fx="bm:${id}"><option value="">角色</option>${G.map(([gid,g])=>`<option value="${gid}" ${bandGrpOf(id)===gid?"selected":""}>${esc(g.n||"敵群")}</option>`).join("")}</select></div>`).join("")+`</div></details>`; }
   } else if (!G.length) h+=`<p class="empty">GM 還沒設定敵群。</p>`;
   if (!G.length) return h+(S.isGM?`<p class="hint">先新增敵群（例如「雜兵群」「狙擊手」），每位角色記錄自己與每個敵群的距離帶。</p>`:"");
-  h+=`<h3>距離帶</h3><p class="hint">移動以「有效移動力」計算（困難地形、黑暗、負重等加倍消耗後）。跨帶所需：近↔中 8 米、中↔遠 40 米、遠↔超遠 150 米、超遠→脫離 200 米。改變方向時推進歸零。</p>`;
+  h+=`<h3 data-en="RANGE">距離帶</h3><p class="hint">移動以「有效移動力」計算（困難地形、黑暗、負重等加倍消耗後）。跨帶所需：近↔中 8 米、中↔遠 40 米、遠↔超遠 150 米、超遠→脫離 200 米。改變方向時推進歸零。</p>`;
   for (const [id,t] of pcs){ const sp=t.cs?derive(ecs(t)).speed:0, ok=can(id);
     h+=`<div class="fx-card"><div class="row" style="margin:0"><b>${esc(t.name)}</b>${sp?`<span class="meta">移動速度 ${sp} 米</span>`:""}${ok?`<label class="switch" style="margin-left:auto">本次移動 <input type="number" inputmode="numeric" data-fx="bmv:${id}" value="${bm[id]??""}" placeholder="${sp||"米"}" style="width:64px"> 米</label>`:""}</div><div class="list">`;
     for (const [gid,g] of G){ const r=bandRec(id,gid), p=bandProgTxt(r);
       h+=`<div class="item"><span class="nm">${esc(g.n||"敵群")}</span>${S.isGM?`<select data-fx="bd:${id}|${gid}">${BANDS.map((n,i)=>`<option value="${i}" ${i===r.b?"selected":""}>${n}</option>`).join("")}</select>`:`<b>${BANDS[r.b]}</b>`}<span class="meta">${p}${bandEdge(r)?"（前緣）":""}</span>${ok?`<span style="margin-left:auto;display:flex;gap:4px"><button class="btn sm" data-act="fxBandMv" data-id="${id}" data-v="${gid}|-1" ${r.b===0?"disabled":""}>靠近</button><button class="btn sm" data-act="fxBandMv" data-id="${id}" data-v="${gid}|1" ${r.b===4?"disabled":""}>遠離</button></span>`:""}</div>`; }
     h+=`</div></div>`; }
-  h+=`<h3>紀錄</h3><div class="fx-card"><div style="white-space:pre-line">${esc(bandRecordText())}</div><div class="row fx-tight"><button class="btn sm" data-act="fxBandCopy">複製紀錄</button></div></div>`;
+  h+=`<h3 data-en="LOG">紀錄</h3><div class="fx-card"><div style="white-space:pre-line">${esc(bandRecordText())}</div><div class="row fx-tight"><button class="btn sm" data-act="fxBandCopy">複製紀錄</button></div></div>`;
   h+=`<p class="hint">射程達到該帶的典型距離（近 2、中 10、遠 50、超遠 200 米）才能攻擊；剛退入某帶的前緣目標以下限計（中 2、遠 20、超遠 100 米）。一般觸及 2 米只能打近距離；觸及 4 米可打剛退到中距離的前緣；觸及 10 米以上可打中距離。場地狹小時，ST 可宣告沒有遠與超遠距離。</p>`;
   return h;
 }
@@ -5076,7 +5137,7 @@ function aimInside(cells,x){ const f=Math.max(1,FOOT[x.size]||1); for (let yy=Ma
 function aimDraw(s){
   const a=S.aim; if (!a||!a.pt) return; const A=S.tokens[a.who]; if (!A) return;
   const col=/^#[0-9a-f]{6}$/i.test(A.color||"")?A.color:"#e0603a", t=performance.now()/1000, pulse=.5+.5*Math.sin(t*6);
-  const ring=(id,w,alpha)=>{ const x=S.tokens[id]; if (!x) return; const f=FOOT[x.size]||1, [cx,cy]=tokCtr(x); ctx.strokeStyle=hexA("#ffd36a",alpha); ctx.lineWidth=w; ctx.setLineDash([]); ctx.beginPath(); ctx.arc(cx*s,cy*s,(f/2*0.95+0.08*pulse)*s,0,Math.PI*2); ctx.stroke(); };
+  const ring=(id,w,alpha)=>{ const x=S.tokens[id]; if (!x) return; const f=FOOT[x.size]||1, [cx,cy]=tokCtr(x); ctx.strokeStyle=hexA(ACC,alpha); ctx.lineWidth=w; ctx.setLineDash([]); ctx.beginPath(); ctx.arc(cx*s,cy*s,(f/2*0.95+0.08*pulse)*s,0,Math.PI*2); ctx.stroke(); };
   if (a.mode==="area"){ const g=aimGeom(a), cs=tplCells(g), set=new Set(cs.map(([x,y])=>x+","+y));
     ctx.fillStyle=hexA(col,.30+.10*pulse); for (const [x,y] of cs) ctx.fillRect(x*s,y*s,s,s);
     ctx.strokeStyle=hexA(col,.9); ctx.lineWidth=2; ctx.setLineDash([6,4]); for (const [x,y] of cs) ctx.strokeRect(x*s+1,y*s+1,s-2,s-2); ctx.setLineDash([]);
@@ -5114,18 +5175,18 @@ function bandStripHtml(kind,mode){
   const st=document.createElement("style");
   st.textContent=`.band-strip{display:flex;align-items:stretch;gap:6px;margin:6px 0;user-select:none;touch-action:none;position:relative;flex-wrap:wrap}
 .band-strip>.hint{flex-basis:100%}
-.bs-me{writing-mode:vertical-rl;font-size:12px;padding:6px 3px;border-radius:8px;background:rgba(216,173,66,.18);border:1px solid rgba(216,173,66,.45);display:flex;align-items:center;justify-content:center;max-height:120px;overflow:hidden}
+.bs-me{writing-mode:vertical-rl;font-size:12px;font-weight:700;padding:6px 3px;background:var(--ink);color:var(--paper);display:flex;align-items:center;justify-content:center;max-height:120px;overflow:hidden}
 .bs-lanes{flex:1;display:grid;grid-template-columns:repeat(4,1fr);gap:4px;position:relative;min-width:0}
-.bs-lane{border:1px dashed rgba(216,173,66,.35);border-radius:8px;padding:4px;min-height:64px;display:flex;flex-direction:column;gap:3px;transition:background .12s,border-color .12s,transform .18s cubic-bezier(.3,1.7,.5,1);cursor:crosshair}
-.bs-lane.hot{background:rgba(224,96,58,.28);border:1px solid #e0603a;transform:scale(1.03)}
-.bs-lane.peek{background:rgba(224,96,58,.12)}
-.bs-lab{font-size:13px;font-weight:700;display:flex;flex-direction:column;line-height:1.1}.bs-lab small{font-weight:400;font-size:10px;opacity:.7}
+.bs-lane{border:1px solid var(--line);background:var(--panel);padding:4px;min-height:64px;display:flex;flex-direction:column;gap:3px;transition:background .12s,border-color .12s;cursor:crosshair}
+.bs-lane.hot{background:var(--acc);color:var(--acc-ink);border-color:var(--trace)}
+.bs-lane.peek{background:var(--chip)}
+.bs-lab{font-size:13px;font-weight:700;display:flex;flex-direction:column;line-height:1.15}.bs-lab small{font-weight:500;font-size:10px;opacity:.75;font-variant-numeric:tabular-nums}
 .bs-chips{display:flex;flex-wrap:wrap;gap:3px}
-.bs-chip{font-size:11px;padding:2px 6px;border-radius:99px;border:1px solid rgba(255,255,255,.25);background:rgba(0,0,0,.25);color:inherit;cursor:pointer;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.bs-chip.ally{opacity:.6;border-style:dashed}.bs-chip.on,.bs-chip.lock{background:#e0603a;border-color:#ffd36a;color:#fff;box-shadow:0 0 0 2px rgba(255,211,106,.5)}
+.bs-chip{font:inherit;font-size:11px;font-weight:600;padding:2px 6px;border:0;background:var(--chip);color:var(--ink);cursor:pointer;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.bs-chip.ally{opacity:.65;box-shadow:inset 0 0 0 1px var(--line);background:none}.bs-chip.on,.bs-chip.lock{background:var(--acc);color:var(--acc-ink);font-weight:700;box-shadow:inset 0 0 0 2px var(--acc-ink);opacity:1}
 .bs-empty{opacity:.35;font-size:11px}
-.bs-arrow{position:absolute;left:0;top:50%;height:4px;width:0;background:linear-gradient(90deg,rgba(255,211,106,.2),#ffd36a);border-radius:2px;pointer-events:none;transition:width .2s cubic-bezier(.3,1.6,.5,1);opacity:0}
-.bs-arrow.on{opacity:1}.bs-arrow::after{content:"";position:absolute;right:-9px;top:-6px;border:8px solid transparent;border-left:11px solid #ffd36a;border-right:0}`;
+.bs-arrow{position:absolute;left:0;top:50%;height:4px;width:0;background:var(--trace);pointer-events:none;transition:width .2s var(--snap);opacity:0}
+.bs-arrow.on{opacity:1}.bs-arrow::after{content:"";position:absolute;right:-9px;top:-6px;border:8px solid transparent;border-left:11px solid var(--trace);border-right:0}`;
   document.head.appendChild(st);
   let drag=null;
   const strip=e=>e.target.closest&&e.target.closest(".band-strip");
@@ -5212,7 +5273,7 @@ function mgPanelHtml(){
   if (t && canControl(t)){
     h+=`<h3>目前角色：${esc(t.name)}</h3><div class="row fx-tight" style="flex-wrap:wrap">${lib?"":`<button class="btn" data-act="fxMgSaveLib" data-id="${who}">${t.libId?"更新到我的角色庫":"存到我的角色庫"}</button>`}<button class="btn" data-act="fxMgExportOne" data-id="${who}">匯出檔案</button><button class="btn" data-act="fxMgImportOne" data-id="${who}">從檔案載入到這個棋子</button></div>`; }
   if (!lib){
-    h+=`<h3>我的角色庫</h3>`;
+    h+=`<h3 data-en="LIBRARY">我的角色庫</h3>`;
     if (!M.lib) h+=`<div class="row"><button class="btn" data-act="fxMgLib">打開角色庫</button><span class="hint">${S.online?"跟著你的 Discord 帳號":"存在這台裝置"}</span></div>`;
     else { if (M.libErr) h+=`<p class="err">${esc(M.libErr)}</p>`;
       h+=M.lib.length?`<div class="list">`+M.lib.map(([lid,L])=>`<div class="item"><span class="nm">${esc(L.name||"未命名")}</span>${L.cs?"":`<span class="meta">未建卡</span>`}<span style="margin-left:auto;display:flex;gap:4px">${t&&canControl(t)?`<button class="btn sm" data-act="fxMgLoadLib" data-v="${lid}" data-id="${who}">載入到這個棋子</button>`:""}${lib?"":`<button class="btn sm" data-act="fxMgNewFromLib" data-v="${lid}">${S.isGM?"新增成棋子":"召喚出來"}</button>`}</span></div>`).join("")+`</div>`:`<p class="empty">角色庫是空的。先在上面按「存到我的角色庫」，或從首頁「管理角色」建立。</p>`;
@@ -5222,11 +5283,11 @@ function mgPanelHtml(){
       <div class="row fx-tight" style="flex-wrap:wrap"><button class="btn" data-act="fxMgExportAll" data-v="all">匯出全部</button><button class="btn" data-act="fxMgExportAll" data-v="pc">只匯出玩家角色</button><button class="btn" data-act="fxMgExportAll" data-v="npc">只匯出 NPC／怪物</button></div>
       <div class="row fx-tight" style="flex-wrap:wrap"><button class="btn primary" data-act="fxMgImportAll">匯入檔案</button>${fxChk("保留玩家認領","mgo:keepOwner",M.keepOwner!==false)}${fxChk("保留原本位置","mgo:keepPos",!!M.keepPos)}</div>`;
     if (S.online && !lib){
-      h+=`<h3>從其他房間帶過來</h3><p class="hint">同一個資料庫裡的房間，輸入代碼就能直接複製棋子（不會動到原房間）。</p><div class="row"><input type="text" data-fx="mgc:code" value="${esc(M.code||"")}" maxlength="8" placeholder="舊房間代碼" class="code" style="flex:1;text-transform:uppercase"><button class="btn" data-act="fxMgRoomLoad">讀取</button></div>`;
+      h+=`<h3 data-en="IMPORT">從其他房間帶過來</h3><p class="hint">同一個資料庫裡的房間，輸入代碼就能直接複製棋子（不會動到原房間）。</p><div class="row"><input type="text" data-fx="mgc:code" value="${esc(M.code||"")}" maxlength="8" placeholder="舊房間代碼" class="code" style="flex:1;text-transform:uppercase"><button class="btn" data-act="fxMgRoomLoad">讀取</button></div>`;
       if (M.other){ const sel=M.otherSel||{};
         h+=`<div class="list">`+M.other.list.map(([id,x])=>`<label class="item" style="cursor:pointer"><input type="checkbox" data-fx="mgs:${id}" ${sel[id]?"checked":""}><span class="nm">${esc(x.name||"未命名")}</span><span class="meta">${isPCtok(x)?"玩家角色":"NPC／怪物"}${x.cs?"":"・未建卡"}</span></label>`).join("")+`</div><div class="row"><button class="btn gm" data-act="fxMgRoomImport">帶入勾選的 ${Object.values(sel).filter(Boolean).length} 個</button></div>`; } } }
   { const room=S.isGM&&S.online&&!lib;
-    h+=`<h3>錯誤紀錄</h3><p class="hint">${room?"這個房間所有人遇到的錯誤（資料庫拒絕寫入、程式錯誤、登入失敗）都會記在這裡。":"這台裝置遇到的錯誤。"}出問題時按「複製」，把內容貼給負責維護的人。</p>
+    h+=`<h3 data-en="ERRORS">錯誤紀錄</h3><p class="hint">${room?"這個房間所有人遇到的錯誤（資料庫拒絕寫入、程式錯誤、登入失敗）都會記在這裡。":"這台裝置遇到的錯誤。"}出問題時按「複製」，把內容貼給負責維護的人。</p>
       <div class="row fx-tight" style="flex-wrap:wrap"><button class="btn" data-act="fxMgErr">${M.errs?"重新讀取":"讀取"}</button>${M.errs&&M.errs.length?`<button class="btn" data-act="fxMgErrCopy">複製</button>`:""}${room&&M.errs&&M.errs.length?`<button class="btn warn" data-act="fxMgErrClear">清空房間紀錄</button>`:""}</div>`;
     if (M.errs){ if (!M.errs.length) h+=`<p class="empty">沒有錯誤紀錄</p>`;
       else h+=`<div class="list">`+M.errs.slice(0,60).map(e=>{ const bad=e.on&&e.me&&e.au!==e.me&&!e.gm;
@@ -5328,7 +5389,7 @@ function setRole(){
   else if (S.isGM){ r.className="role gm"; r.textContent="GM"; }
   else if (S.spec){ r.className="role pl"; r.textContent="觀戰"; }
   else { r.className="role pl"; r.textContent="玩家"; }
-  $("#btnHome").hidden=!S.room; $("#btnChar").hidden=!!S.spec; updRoster();
+  $("#titleEn").textContent=S.online&&S.room&&S.room!=="LIB"?"Room "+S.room:S.room==="LIB"?"Library":S.room?"Local":"Tactical map"; $("#btnHome").hidden=!S.room; $("#btnChar").hidden=!!S.spec; updRoster();
   $("#btnPreview").hidden=!(S.isGM && S.cfg.fog);
   $("#btnRole").hidden=!S.online; $("#btnInvite").hidden=!S.online; $("#btnTestP").hidden=!(S.online && S.isGM && !TESTP);
 }
@@ -5457,17 +5518,28 @@ async function changeGmPw(){
 }
 
 /* ============ 首頁 ============ */
+/* 首頁主圖：一小塊戰場——格點、隊伍、輪到的人、瞄準線和還沒揭露的迷霧 */
+function heroSvg(){
+  const g=26, oct=(x,y,r,f,st,w)=>{ const k=r*.42; return `<path d="M${x-k} ${y-r}H${x+k}L${x+r} ${y-k}V${y+k}L${x+k} ${y+r}H${x-k}L${x-r} ${y+k}V${y-k}Z" fill="${f}" stroke="${st}" stroke-width="${w}"/>`; };
+  let pl=""; for (let y=1;y<7;y++) for (let x=1;x<20;x++) pl+=`M${x*g-3} ${y*g}h6M${x*g} ${y*g-3}v6`;
+  const fog=`M${g*13} 0V${g*2}H${g*12}V${g*4}H${g*14}V${g*5}H${g*15}V${g*7}H${g*20}V0Z`, tx=g*11.5, ty=g*1.5, ex=g*15.5, ey=g*2.5;
+  return `<svg viewBox="0 0 460 164" preserveAspectRatio="xMidYMin slice" aria-hidden="true"><defs><pattern id="hh" width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><path d="M0 0V7" stroke="#fff" stroke-opacity=".3" stroke-width="2.4"/></pattern></defs>
+  <path d="${pl}" stroke="#fff" stroke-opacity=".2" stroke-width="1.2"/><path d="${fog}" fill="url(#hh)"/><path d="${fog}" fill="none" stroke="#fff" stroke-opacity=".75" stroke-width="1.6"/>
+  <path d="M${tx+16} ${ty+4}L${ex-14} ${ey-3}" stroke="var(--acc)" stroke-width="2" stroke-dasharray="7 5"/>
+  ${oct(g*8.5,g*1.5,10,"#4a6fb0","#ededed",2)}${oct(g*9.5,g*2.5,10,"#4f9a4a","#ededed",2)}${oct(tx,ty,10,"#c2563f","#ededed",2)}${oct(ex,ey,10,"#1b1b1b","#ededed",2)}
+  <path d="M${tx-15} ${ty-8}v-7h7M${tx+8} ${ty-15}h7v7M${tx+15} ${ty+8}v7h-7M${tx-8} ${ty+15}h-7v-7" fill="none" stroke="var(--acc)" stroke-width="2.6"/></svg>`;
+}
 function renderHome(msg){
   const h=$("#home");
   let recent=[]; try{ recent=JSON.parse(ls("bm-recent")||"[]"); }catch{}
   const noFb = typeof firebase==="undefined";
-  let html=`<div class="gate-card"><div class="home-hero"><img src="assets/home-banner.jpg" alt=""><div class="home-hero-title"><h2>戰術地圖</h2><span class="ver">Tabletop VTT</span></div></div>${DC.barHtml()}`;
+  let html=`<div class="gate-card"><div class="home-hero">${heroSvg()}<div class="home-hero-title"><span class="en">UH-TRPG / Tactical map</span><h2>戰術地圖</h2><span class="ver">無限恐怖 TRPG</span></div></div>${DC.barHtml()}`;
   if (!fb){
     html+= noFb
       ? `<p class="hint">載入線上元件失敗，請檢查網路後重新整理。</p>`
-      : `<h3>我是玩家</h3>
+      : `<h3 data-en="PLAYER">我是玩家</h3>
       <p class="hint">請直接點擊 <b>GM 傳給你的邀請連結</b> 加入房間，不需任何設定（點過一次後，這台裝置就會記住連線）。</p>
-      <h3>單機備戰／面對面跑團</h3>
+      <h3 data-en="SOLO">單機備戰／面對面跑團</h3>
       <p class="hint">資料只存在這台裝置，不用連網也能畫地圖與測試角色。</p>
       <div class="row"><button class="btn gm" data-h="solo">開始單機模式</button><button class="btn" data-h="lib">管理角色</button></div>
       <details style="margin-top:16px;border-top:1px solid var(--line);padding-top:10px">
@@ -5480,18 +5552,18 @@ function renderHome(msg){
         <div class="row" style="justify-content:space-between"><a class="btn" href="https://console.firebase.google.com/" target="_blank" rel="noopener noreferrer" style="text-decoration:none">前往 Firebase 官網 ↗</a><button class="btn primary" data-h="setdb">連線</button></div>${fbGuideHtml()}
       </details>`;
   } else if (!DC.get()){
-    html+=`<h3>線上跑團請先登入</h3>
+    html+=`<h3 data-en="SIGN IN">線上跑團請先登入</h3>
     <p class="hint">使用 Discord 帳號登入後即可開新房間或加入朋友的房間，跨裝置自動認出你的角色。</p>
     <button type="button" class="btn dc" data-dc="login" style="width:100%;padding:12px;font-size:16px;margin:6px 0 12px">使用 Discord 登入</button>
     <div class="row" style="justify-content:flex-end;margin-top:10px"><button class="btn" data-h="lib">管理角色</button><button class="btn" data-h="solo">單機模式</button></div>`;
   } else {
-    html+=`<h3>開新房間（GM）</h3>
+    html+=`<h3 data-en="NEW ROOM">開新房間（GM）</h3>
     <label class="fld"><span>房間名稱</span><input type="text" id="hTitle" maxlength="40" placeholder="例如：輪迴之境 第三章"></label>
     <label class="fld"><span>GM 密碼（至少 4 個字，進 GM 身分時要用）</span><input type="password" id="hPw" autocomplete="new-password"></label>
     <label class="fld"><span>規則版本</span><select id="hVer"><option value="3.26">無限恐怖 TRPG 3.26</option><option value="2.35">無限恐怖 TRPG 2.35</option></select></label>
     <label class="fld"><span>初始地圖</span><select id="hMap">${MAP_PRESETS.map(p=>`<option value="${p.id}">${esc(p.name)}（${p.cols}×${p.rows}）</option>`).join("")}</select></label>
     <div class="row" style="justify-content:flex-end"><button class="btn gm" data-h="create">建立房間</button></div>
-    <h3>加入房間</h3>
+    <h3 data-en="JOIN">加入房間</h3>
     <div class="row"><input type="text" id="hCode" maxlength="6" placeholder="房間代碼" style="flex:1;text-transform:uppercase" class="code" autocapitalize="characters"><button class="btn primary" data-h="join">加入</button></div>
     <div id="recentBox"></div>`;
     html+=`<div class="row" style="justify-content:flex-end;margin-top:14px"><button class="btn" data-h="lib">管理角色</button><button class="btn" data-h="solo">單機模式</button></div>`;
@@ -5500,7 +5572,7 @@ function renderHome(msg){
   h.innerHTML=html; h.classList.add("open");
   const drawRecent = list => {
     const rb=$("#recentBox"); if(!rb) return;
-    rb.innerHTML = list.length ? `<h3>我的房間</h3><div class="list">`+list.map(r=>`<div class="item"><span class="nm">${esc(r.title||r.code)}</span>${r.role?`<span class="role ${r.role==="gm"?"gm":"pl"}">${r.role==="gm"?"GM":"玩家"}</span>`:""}<span class="meta code">${esc(r.code)}</span><button class="btn" data-h="go" data-code="${esc(r.code)}">進入</button></div>`).join("")+`</div>` : "";
+    rb.innerHTML = list.length ? `<h3 data-en="MY ROOMS">我的房間</h3><div class="list">`+list.map(r=>`<div class="item"><span class="nm">${esc(r.title||r.code)}</span>${r.role?`<span class="role ${r.role==="gm"?"gm":"pl"}">${r.role==="gm"?"GM":"玩家"}</span>`:""}<span class="meta code">${esc(r.code)}</span><button class="btn" data-h="go" data-code="${esc(r.code)}">進入</button></div>`).join("")+`</div>` : "";
   };
   if (fb && DC.get()){
     drawRecent(recent);
